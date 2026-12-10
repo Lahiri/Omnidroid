@@ -44,6 +44,10 @@ class GameInteractor(
     private val appScope get() = OmnidroidApplication.scope(activity.activity())
 
     fun onGamePlay(game: Game) {
+        if (com.omnidroid.lib.library.romm.RomMUris.isRemoteUri(game.fileUri)) {
+            com.omnidroid.app.shared.game.RomMRomDownloadActivity.start(activity.activity(), game)
+            return
+        }
         if (!game.isAvailable) {
             activity.activity().displayToast(R.string.game_unavailable)
             return
@@ -54,6 +58,10 @@ class GameInteractor(
     }
 
     fun onGameRestart(game: Game) {
+        if (com.omnidroid.lib.library.romm.RomMUris.isRemoteUri(game.fileUri)) {
+            com.omnidroid.app.shared.game.RomMRomDownloadActivity.start(activity.activity(), game)
+            return
+        }
         if (!game.isAvailable) {
             activity.activity().displayToast(R.string.game_unavailable)
             return
@@ -184,7 +192,8 @@ class GameInteractor(
         frameSpeedPrefs.set(game.id, speed)
     }
 
-    fun isSaveSyncSupported(): Boolean = saveSyncManager.isSupported()
+    /** Save sync is always supported: the cloud providers ship in the play flavor, RomM everywhere. */
+    fun isSaveSyncSupported(): Boolean = true
 
     fun setCloudOverride(
         game: Game,

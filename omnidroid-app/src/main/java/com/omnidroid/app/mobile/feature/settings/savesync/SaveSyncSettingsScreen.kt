@@ -42,6 +42,8 @@ import com.omnidroid.app.utils.android.settings.indexPreferenceState
 import com.omnidroid.app.utils.android.settings.stringsSetPreferenceState
 import com.omnidroid.lib.savesync.CloudSaveProviderInfo
 import com.omnidroid.lib.savesync.ConflictResolution
+import com.omnidroid.lib.library.GameSystem
+import com.omnidroid.lib.library.SystemID
 
 @Composable
 fun SaveSyncSettingsScreen(
@@ -56,6 +58,10 @@ fun SaveSyncSettingsScreen(
     var showingConflicts by remember { mutableStateOf(showConflicts) }
     var showMigrateConfirmDialog by remember { mutableStateOf(false) }
     var showMigrationGuideDialog by remember { mutableStateOf(false) }
+
+    val rommSystemIds = remember { SystemID.values().map { it.dbname } }
+    val rommSystemNames =
+        rommSystemIds.map { systemId -> context.getString(GameSystem.findById(systemId).titleResId) }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -73,7 +79,68 @@ fun SaveSyncSettingsScreen(
         }
 
     OmnidroidSettingsPage(modifier = modifier.fillMaxSize()) {
-        if (saveSyncState.providers.isNotEmpty()) {
+        // RomM group: always visible, in both flavors. The self-hosted server is an alternative
+        // to the cloud providers for save/state sync, and the source of the remote library view.
+        OmnidroidSettingsGroup(titleRes = R.string.settings_romm_group) {
+            OmnidroidSettingsMenuLink(
+                title = {
+                    Text(
+                        if (saveSyncState.rommConfigured) {
+                            stringResource(R.string.romm_connected_summary, saveSyncState.rommServerUrl)
+                        } else {
+                            stringResource(R.string.settings_romm_group)
+                        },
+                    )
+                },
+                subtitle = { Text(stringResource(R.string.romm_configure_help)) },
+                enabled = !isSyncInProgress,
+                onClick = { context.startActivity(Intent(context, ActivateRomMActivity::class.java)) },
+            )
+            OmnidroidSettingsSwitch(
+                state =
+                    booleanPreferenceState(
+                        com.omnidroid.lib.R.string.pref_key_romm_save_sync_enable,
+                        default = false,
+                    ),
+                titleRes = R.string.settings_romm_save_sync_enable,
+                subtitleRes = R.string.settings_romm_save_sync_enable_description,
+                enabled = saveSyncState.rommConfigured && !isSyncInProgress,
+            )
+            OmnidroidSettingsSwitch(
+                state =
+                    booleanPreferenceState(
+                        com.omnidroid.lib.R.string.pref_key_romm_library_sync_enable,
+                        default = false,
+                    ),
+                titleRes = R.string.settings_romm_library_sync_enable,
+                subtitleRes = R.string.settings_romm_library_sync_enable_description,
+                enabled = saveSyncState.rommConfigured && !isSyncInProgress,
+            )
+            OmnidroidSettingsListMultiSelect(
+                state =
+                    stringsSetPreferenceState(
+                        stringResource(com.omnidroid.lib.R.string.pref_key_romm_library_sync_systems),
+                        emptySet(),
+                    ),
+                titleRes = R.string.settings_romm_library_sync_systems,
+                subtitleRes = R.string.settings_romm_library_sync_systems_description,
+                entryValues = rommSystemIds,
+                entries = rommSystemNames,
+                enabled = saveSyncState.rommConfigured && !isSyncInProgress,
+                confirmButton = stringResource(id = R.string.ok),
+            )
+            OmnidroidSettingsMenuLink(
+                titleRes = R.string.settings_romm_library_sync_refresh,
+                subtitle = { Text(text = stringResource(id = R.string.settings_romm_library_sync_refresh_description, saveSyncState.rommLibrarySyncInfo.ifBlank { stringResource(R.string.romm_library_sync_never_synced) })) },
+                enabled = saveSyncState.rommConfigured && !isSyncInProgress,
+                onClick = { com.omnidroid.app.shared.romm.RomMLibrarySyncWork.enqueueManualWork(context) },
+            )
+        }
+        SettingsHorizontalDivider()
+
+        // The shared sync toggles apply to the cloud providers and to the RomM backend alike:
+        // in the free flavor the group is driven by RomM alone.
+        if (saveSyncState.providers.isNotEmpty() || saveSyncState.rommConfigured) {
             saveSyncState.providers.forEach { provider ->
                 OmnidroidSettingsGroup(title = { Text(provider.displayName) }) {
                     OmnidroidSettingsMenuLink(

@@ -48,6 +48,8 @@ class SafDirectorySkipCacheTest {
     private class FakeDao : ScanDirectoryDao {
         private val rows = mutableListOf<ScanDirectory>()
 
+        override suspend fun selectPrimary(): ScanDirectory? = rows.minByOrNull { it.id }
+
         override fun selectByTreeUri(treeUri: String): List<ScanDirectory> =
             rows.filter { it.treeUri == treeUri }
 

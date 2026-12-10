@@ -85,7 +85,7 @@ class SettingsViewModel(
             State(
                 currentDirectory = romsDir,
                 customSavesDirectory = savesDir,
-                isSaveSyncSupported = saveSyncManager.isSupported(),
+                isSaveSyncSupported = true, // RomM save sync ships everywhere
                 isMigrating = migrating,
                 migrationError = error,
             )
@@ -93,7 +93,7 @@ class SettingsViewModel(
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
-                State(isSaveSyncSupported = saveSyncManager.isSupported()),
+                State(isSaveSyncSupported = true), // RomM save sync ships everywhere
             )
 
     val cacheState =

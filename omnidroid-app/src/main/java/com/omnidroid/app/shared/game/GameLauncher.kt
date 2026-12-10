@@ -27,6 +27,8 @@ import com.omnidroid.lib.library.GameSystem
 import com.omnidroid.lib.library.db.entity.Game
 import com.omnidroid.lib.savesync.GameCloudSyncPreferences
 import com.omnidroid.lib.savesync.SaveSyncManager
+import com.omnidroid.lib.savesync.romm.RomMConfig
+import com.omnidroid.lib.savesync.romm.RomMSyncPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +41,7 @@ class GameLauncher(
     private val settingsManager: SettingsManager,
     private val gameCloudSyncPreferences: GameCloudSyncPreferences,
     private val inputDeviceManager: InputDeviceManager,
+    private val romMConfig: RomMConfig,
 ) {
     private var launchInProgress = false
 
@@ -128,11 +131,12 @@ class GameLauncher(
                     return@launch
                 }
 
+                val rommBackendActive =
+                    RomMSyncPreferences(activity).isSaveSyncBackend(romMConfig)
+
                 val shouldPreSync =
 
-                    saveSyncManager.isSupported() &&
-
-                        saveSyncManager.isConfigured() &&
+                    ((saveSyncManager.isSupported() && saveSyncManager.isConfigured()) || rommBackendActive) &&
 
                         settingsManager.syncBeforeGame() &&
 

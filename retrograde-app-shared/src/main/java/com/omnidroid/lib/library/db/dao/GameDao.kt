@@ -85,6 +85,16 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE fileName = :fileName")
     suspend fun selectByFileName(fileName: String): List<Game>
 
+    /** Remote RomM games (romm:// pseudo-uris) are a view of the server library. */
+    @Query("SELECT * FROM games WHERE fileUri LIKE 'romm://%'")
+    suspend fun selectRemoteGames(): List<Game>
+
+    @Query("DELETE FROM games WHERE fileUri LIKE 'romm://%'")
+    suspend fun deleteRemoteGames()
+
+    @Query("SELECT * FROM games WHERE fileUri = :fileUri")
+    fun selectByFileUriAsFlow(fileUri: String): Flow<Game?>
+
     @Query("SELECT * FROM games WHERE lastIndexedAt < :lastIndexedAt")
     fun selectByLastIndexedAtLessThan(lastIndexedAt: Long): List<Game>
 
@@ -236,13 +246,15 @@ fun GameDao.selectPaged(
         args += query
     }
     val where = if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")
+    // Downloaded/local games sit on top of the list, above the remote RomM entries.
+    val localFirst = "(fileUri LIKE 'romm://%') ASC, "
     val orderBy =
         if (order == GameOrder.CONSOLE && systemOrder.isNotEmpty()) {
             args.addAll(systemOrder)
             val ranks = systemOrder.indices.joinToString(" ") { "WHEN ? THEN $it" }
-            "CASE systemId $ranks ELSE ${systemOrder.size} END, ${order.sql}"
+            "${localFirst}CASE systemId $ranks ELSE ${systemOrder.size} END, ${order.sql}"
         } else {
-            order.sql
+            localFirst + order.sql
         }
     return selectPagedRaw(SimpleSQLiteQuery("SELECT * FROM games$where ORDER BY $orderBy", args.toTypedArray()))
 }

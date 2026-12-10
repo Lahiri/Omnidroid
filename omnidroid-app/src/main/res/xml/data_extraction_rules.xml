@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- The RomM server credentials must never leave the device. -->
+    <cloud-backup>
+        <exclude domain="sharedpref" path="romm_config.xml" />
+        <exclude domain="sharedpref" path="romm_config_secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="romm_config.xml" />
+        <exclude domain="sharedpref" path="romm_config_secure.xml" />
+    </device-transfer>
+</data-extraction-rules>

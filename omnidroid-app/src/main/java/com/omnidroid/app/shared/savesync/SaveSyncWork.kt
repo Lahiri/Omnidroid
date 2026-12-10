@@ -17,13 +17,21 @@ import com.omnidroid.R
 import com.omnidroid.app.mobile.feature.profile.ProfileSyncHelper
 import com.omnidroid.app.mobile.feature.settings.SettingsManager
 import com.omnidroid.app.mobile.shared.NotificationsManager
+import com.omnidroid.app.shared.romm.RomMLibrarySyncWork
 import com.omnidroid.app.utils.android.createSyncForegroundInfo
+import com.omnidroid.lib.core.CoresSelection
+import com.omnidroid.lib.library.GameSystem
 import com.omnidroid.lib.library.db.RetrogradeDatabase
 import com.omnidroid.lib.library.findByName
+import com.omnidroid.lib.library.romm.RomMGameSyncer
+import com.omnidroid.lib.library.romm.RomMUris
 import com.omnidroid.lib.preferences.SharedPreferencesHelper
 import com.omnidroid.lib.savesync.GameCloudSyncPreferences
 import com.omnidroid.lib.savesync.SaveSyncManager
 import com.omnidroid.lib.savesync.SaveSyncRequest
+import com.omnidroid.lib.savesync.romm.RomMConfig
+import com.omnidroid.lib.savesync.romm.RomMSaveSyncManager
+import com.omnidroid.lib.savesync.romm.RomMSyncPreferences
 import com.omnidroid.lib.storage.DirectoriesManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -42,6 +50,10 @@ class SaveSyncWork
         private val settingsManager: SettingsManager,
         private val retrogradeDb: RetrogradeDatabase,
         private val directoriesManager: DirectoriesManager,
+        private val coresSelection: CoresSelection,
+        private val romMConfig: RomMConfig,
+        private val romMSaveSyncManager: RomMSaveSyncManager,
+        private val romMGameSyncer: RomMGameSyncer,
     ) : CoroutineWorker(context, workerParams) {
         override suspend fun doWork(): Result {
             if (!shouldPerformSaveSync()) {
@@ -50,13 +62,60 @@ class SaveSyncWork
 
             displayNotification()
 
+            val gameFileName = inputData.getString(GAME_FILE_NAME)
+
+            if (isRomMBackendActive()) {
+                performRomMSync(gameFileName)
+            } else {
+                performCloudSync(gameFileName)
+            }
+
+            // The remote RomM library piggybacks on every non game-scoped save sync: the manual
+            // sync action and the periodic auto sync keep it fresh without a dedicated scheduler.
+            if (gameFileName == null) {
+                RomMLibrarySyncWork.enqueueManualWork(applicationContext)
+            }
+
+            return Result.success()
+        }
+
+        private fun isRomMBackendActive(): Boolean =
+            RomMSyncPreferences(applicationContext).isSaveSyncBackend(romMConfig)
+
+        /** The standalone RomM backend: a full pass, or the single game of a session sync. */
+        private suspend fun performRomMSync(gameFileName: String?) {
+            try {
+                if (gameFileName != null) {
+                    val gameSystemId = inputData.getString(GAME_SYSTEM_ID)
+                    val game =
+                        retrogradeDb.gameDao().selectAll().firstOrNull {
+                            it.fileName == gameFileName && it.systemId == gameSystemId
+                        } ?: return
+                    if (RomMUris.isRemoteUri(game.fileUri)) return
+                    val coreConfig =
+                        coresSelection.getCoreConfigForSystem(GameSystem.findById(game.systemId))
+                    val syncStates = settingsManager.syncStatesCores().contains(coreConfig.coreID.coreName)
+                    romMGameSyncer.syncGame(game, coreConfig.coreID.coreName, syncStates)
+                } else {
+                    val coresToSync =
+                        settingsManager
+                            .syncStatesCores()
+                            .mapNotNull { findByName(it) }
+                            .toSet()
+                    romMSaveSyncManager.sync(coresToSync)
+                }
+            } catch (e: Throwable) {
+                Timber.e(e, "Error in RomM saves sync")
+            }
+        }
+
+        private suspend fun performCloudSync(gameFileName: String?) {
             val coresToSync =
                 settingsManager
                     .syncStatesCores()
                     .mapNotNull { findByName(it) }
                     .toSet()
 
-            val gameFileName = inputData.getString(GAME_FILE_NAME)
             val partition =
                 GameCloudSyncPreferences(applicationContext)
                     .partitionGames(retrogradeDb.gameDao().selectAll())
@@ -85,11 +144,12 @@ class SaveSyncWork
             }
 
             profileSync.importAfterSync()
-
-            return Result.success()
         }
 
         private suspend fun shouldPerformSaveSync(): Boolean {
+            if (isRomMBackendActive()) {
+                return shouldScheduleThisSync()
+            }
             val conditionsToRunThisWork =
                 flow {
                     emit(saveSyncManager.isSupported())
@@ -160,9 +220,14 @@ class SaveSyncWork
                 gameFileName: String,
                 gameSystemId: String,
             ) {
+                // The core flushes the SRAM to disk only after the game activity has finished: the
+                // RomM backend waits a few seconds before reading the save file.
+                val delaySeconds =
+                    if (RomMSyncPreferences(applicationContext).isSaveSyncBackendEnabled()) 5L else 0L
                 enqueueOneShot(
                     applicationContext,
                     workDataOf(IS_AUTO to false, GAME_FILE_NAME to gameFileName, GAME_SYSTEM_ID to gameSystemId),
+                    delaySeconds,
                 )
             }
 
@@ -216,12 +281,14 @@ class SaveSyncWork
             private fun enqueueOneShot(
                 applicationContext: Context,
                 inputData: Data,
+                delaySeconds: Long = 0,
             ) {
                 WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                     UNIQUE_WORK_ID,
                     ExistingWorkPolicy.REPLACE,
                     OneTimeWorkRequestBuilder<SaveSyncWork>()
                         .setInputData(inputData)
+                        .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
                         .build(),
                 )
             }

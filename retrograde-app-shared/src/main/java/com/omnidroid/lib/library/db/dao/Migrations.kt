@@ -287,4 +287,28 @@ object Migrations {
                 )
             }
         }
+
+    val VERSION_21_22: Migration =
+        object : Migration(21, 22) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `romm_roms` (
+                        `romId` INTEGER NOT NULL,
+                        `systemId` TEXT NOT NULL,
+                        `fsName` TEXT NOT NULL,
+                        `fsNameNoExt` TEXT NOT NULL,
+                        `name` TEXT,
+                        `coverUrl` TEXT,
+                        `crcHash` TEXT,
+                        PRIMARY KEY(`romId`)
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_romm_roms_fsName` ON `romm_roms` (`fsName`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_romm_roms_fsNameNoExt` ON `romm_roms` (`fsNameNoExt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_romm_roms_crcHash` ON `romm_roms` (`crcHash`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_romm_roms_systemId` ON `romm_roms` (`systemId`)")
+            }
+        }
 }

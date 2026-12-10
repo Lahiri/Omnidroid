@@ -8,6 +8,10 @@ import com.omnidroid.lib.library.db.entity.ScanDirectory
 
 @Dao
 interface ScanDirectoryDao {
+    /** The first configured scan directory: the destination of the RomM rom downloads. */
+    @Query("SELECT * FROM scan_directories ORDER BY id ASC LIMIT 1")
+    suspend fun selectPrimary(): ScanDirectory?
+
     @Query("SELECT * FROM scan_directories WHERE treeUri = :treeUri")
     fun selectByTreeUri(treeUri: String): List<ScanDirectory>
 

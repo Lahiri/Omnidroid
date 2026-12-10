@@ -43,6 +43,12 @@ class OmnidroidApplication :
     @Inject
     lateinit var settingsManager: SettingsManager
 
+    @Inject
+    lateinit var romMLibrarySyncWatcher: com.omnidroid.app.shared.romm.RomMLibrarySyncWatcher
+
+    @Inject
+    lateinit var romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig
+
     val displays by lazy { DisplayClient(this) }
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,6 +102,9 @@ class OmnidroidApplication :
         }
 
         if (isMainProcess()) {
+            // Covers of remote RomM games are served by the paired server and must pass the
+            // secure-cover host whitelist.
+            CoverUtils.setAllowedRomMServer(romMConfig.getServerUrl().ifBlank { null })
             applicationScope.launch(Dispatchers.IO) {
                 ArchiveExtractor.sweepStaleTempFiles(cacheDir)
             }
@@ -103,6 +112,8 @@ class OmnidroidApplication :
                 .syncWithPreference(this)
             com.omnidroid.app.shared.library.ArtworkEnrichmentWork
                 .schedule(this)
+            // RomM: self-heal the remote library view at startup (removes it when the sync is off).
+            romMLibrarySyncWatcher.register()
         }
     }
 

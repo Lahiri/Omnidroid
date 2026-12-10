@@ -63,6 +63,7 @@ dependencies {
     implementation(deps.libs.androidx.room.ktx)
     implementation(deps.libs.androidx.room.paging)
     implementation(deps.libs.androidx.documentfile)
+    implementation(deps.libs.androidx.securityCrypto)
     implementation(deps.libs.hilt.android)
     implementation(deps.libs.okHttp3)
     implementation(deps.libs.okio)
@@ -88,6 +89,10 @@ android {
                 argument("room.schemaLocation", "$projectDir/schemas")
             }
         }
+    }
+
+    ksp {
+        arg("room.schemaLocation", "$projectDir/schemas")
     }
     namespace = "com.omnidroid.lib"
 }

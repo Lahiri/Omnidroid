@@ -479,6 +479,8 @@ dependencies {
     implementation(deps.libs.androidx.navigation.compose)
 
     implementation(deps.libs.material)
+    implementation(deps.libs.zxingEmbedded) { isTransitive = false }
+    implementation(deps.libs.zxingCore)
 
     implementation(deps.libs.coil.coil)
 

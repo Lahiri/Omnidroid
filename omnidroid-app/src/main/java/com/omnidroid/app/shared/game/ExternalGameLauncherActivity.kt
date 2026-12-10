@@ -73,6 +73,13 @@ class ExternalGameLauncherActivity : AppCompatActivity() {
             }
 
             withContext(Dispatchers.Main) {
+                // Remote RomM entries (romm:// pseudo-uris, e.g. from a pinned shortcut) are
+                // downloaded instead of launched.
+                if (com.omnidroid.lib.library.romm.RomMUris.isRemoteUri(game.fileUri)) {
+                    com.omnidroid.app.shared.game.RomMRomDownloadActivity.start(this@ExternalGameLauncherActivity, game)
+                    finish()
+                    return@withContext
+                }
                 val launched =
                     gameLauncher.launchGameAsync(
                         activity = this@ExternalGameLauncherActivity,

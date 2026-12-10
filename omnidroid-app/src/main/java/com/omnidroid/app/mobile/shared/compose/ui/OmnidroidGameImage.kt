@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -14,6 +16,7 @@ import coil.size.Size
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.omnidroid.app.shared.covers.CoverUtils
 import com.omnidroid.lib.library.db.entity.Game
+import com.omnidroid.lib.library.romm.RomMUris
 
 @Composable
 fun OmnidroidGameImage(
@@ -35,6 +38,17 @@ fun OmnidroidGameImage(
         }
 
     val fallbackPainter = rememberDrawablePainter(drawable = fallbackDrawable)
+
+    // Remote RomM games are desaturated (fallback included), to distinguish them from the
+    // locally available ones.
+    val desaturationFilter =
+        remember(game.id) {
+            if (RomMUris.isRemoteUri(game.fileUri)) {
+                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+            } else {
+                null
+            }
+        }
     val request =
         remember(game.id, game.coverFrontUrl, game.customCoverPath, decodePx) {
             CoverUtils.coverRequest(
@@ -59,6 +73,7 @@ fun OmnidroidGameImage(
         fallback = fallbackPainter,
         error = fallbackPainter,
         contentScale = contentScale,
+        colorFilter = desaturationFilter,
         onSuccess = { state ->
             val size = state.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {

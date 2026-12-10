@@ -165,13 +165,22 @@ object OmnidroidApplicationModule {
             Migrations.VERSION_18_19,
             Migrations.VERSION_19_20,
             Migrations.VERSION_20_21,
+            Migrations.VERSION_21_22,
         ).fallbackToDestructiveMigration()
         .build()
 
     @Provides
     @Singleton
-    fun gameMetadataProvider(libretroDBManager: LibretroDBManager): GameMetadataProvider =
-        LibretroDBMetadataProvider(libretroDBManager)
+    fun gameMetadataProvider(
+        libretroDBManager: LibretroDBManager,
+        romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig,
+        retrogradeDb: RetrogradeDatabase,
+    ): GameMetadataProvider =
+        com.omnidroid.lib.library.romm.RomMMetadataProvider(
+            romMConfig,
+            retrogradeDb,
+            LibretroDBMetadataProvider(libretroDBManager),
+        )
 
     @Provides
     @Singleton
@@ -427,6 +436,7 @@ object OmnidroidApplicationModule {
         settingsManager: SettingsManager,
         gameCloudSyncPreferences: GameCloudSyncPreferences,
         inputDeviceManager: InputDeviceManager,
+        romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig,
     ) = GameLauncher(
         coresSelection,
         gameLaunchTaskHandler,
@@ -434,7 +444,40 @@ object OmnidroidApplicationModule {
         settingsManager,
         gameCloudSyncPreferences,
         inputDeviceManager,
+        romMConfig,
     )
+
+    @Provides
+    @Singleton
+    fun romMConfig(
+        @ApplicationContext context: Context,
+    ) = com.omnidroid.lib.savesync.romm.RomMConfig(context)
+
+    @Provides
+    @Singleton
+    fun romMSaveSyncManager(
+        @ApplicationContext context: Context,
+        directoriesManager: DirectoriesManager,
+        retrogradeDb: RetrogradeDatabase,
+        romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig,
+    ) = com.omnidroid.lib.savesync.romm.RomMSaveSyncManager(context, directoriesManager, retrogradeDb, romMConfig)
+
+    @Provides
+    @Singleton
+    fun romMLibrarySyncer(
+        @ApplicationContext context: Context,
+        romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig,
+        retrogradeDb: RetrogradeDatabase,
+    ) = com.omnidroid.lib.library.romm.RomMLibrarySyncer(context, romMConfig, retrogradeDb)
+
+    @Provides
+    @Singleton
+    fun romMGameSyncer(
+        @ApplicationContext context: Context,
+        romMConfig: com.omnidroid.lib.savesync.romm.RomMConfig,
+        retrogradeDb: RetrogradeDatabase,
+        directoriesManager: DirectoriesManager,
+    ) = com.omnidroid.lib.library.romm.RomMGameSyncer(context, romMConfig, retrogradeDb, directoriesManager)
 
     @Provides
     @Singleton

@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.omnidroid.app.shared.covers.CoverUtils
 import com.omnidroid.lib.library.db.entity.Game
+import com.omnidroid.lib.library.romm.RomMUris
 
 /** Cover shown uncropped at its own aspect ratio; size it by width. */
 @Composable
@@ -27,6 +30,14 @@ fun OmnidroidSmallGameImage(
         }
 
     val fallbackPainter = rememberDrawablePainter(fallbackDrawable)
+    val desaturationFilter =
+        remember(game.id) {
+            if (RomMUris.isRemoteUri(game.fileUri)) {
+                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+            } else {
+                null
+            }
+        }
     var aspect by remember(game.id) {
         mutableFloatStateOf(CoverUtils.getCachedCoverAspectRatio(context, game) ?: 1f)
     }
@@ -39,6 +50,7 @@ fun OmnidroidSmallGameImage(
         fallback = fallbackPainter,
         error = fallbackPainter,
         contentScale = ContentScale.Fit,
+        colorFilter = desaturationFilter,
         onSuccess = { state ->
             val size = state.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {

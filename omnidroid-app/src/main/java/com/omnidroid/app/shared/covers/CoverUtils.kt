@@ -69,6 +69,19 @@ object CoverUtils {
             CoverCacheStore.Tier.DETAIL -> store.ensureDetail(gameId, url)
         }
 
+    // The user-paired RomM server is a trusted cover source: it is the single contact point for
+    // remote games, and its host is allowlisted here so its covers flow through the managed
+    // cache (download, WebP re-encode, LRU) like any other cover.
+    @Volatile
+    private var allowedRomMHost: String? = null
+
+    fun setAllowedRomMServer(url: String?) {
+        allowedRomMHost =
+            url
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { android.net.Uri.parse(it).host?.lowercase(Locale.ROOT) }.getOrNull() }
+    }
+
     private val ALLOWED_COVER_HOSTS =
         setOf(
             "thumbnails.libretro.com",
@@ -86,6 +99,8 @@ object CoverUtils {
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
         val host = uri.host?.lowercase() ?: return false
+        val romMHost = allowedRomMHost
+        if (romMHost != null && host == romMHost) return true
         if (host == "raw.githubusercontent.com") {
             val parts = uri.pathSegments
             return scheme == "https" &&

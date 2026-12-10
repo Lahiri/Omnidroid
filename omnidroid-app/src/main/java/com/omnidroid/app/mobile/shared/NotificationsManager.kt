@@ -216,6 +216,20 @@ class NotificationsManager(private val applicationContext: Context) {
         return builder.build()
     }
 
+    fun romMLibrarySyncNotification(): Notification {
+        createDefaultNotificationChannel()
+
+        val builder =
+            NotificationCompat.Builder(applicationContext, DEFAULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_omnidroid_tiny)
+                .setContentTitle(applicationContext.getString(R.string.romm_library_sync_notification_title))
+                .setContentText(applicationContext.getString(R.string.romm_library_sync_notification_message))
+                .setProgress(100, 0, true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+
+        return builder.build()
+    }
+
     private fun createDefaultNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = applicationContext.getString(R.string.notification_channel_name)
@@ -254,6 +268,7 @@ class NotificationsManager(private val applicationContext: Context) {
         const val GAME_RUNNING_NOTIFICATION_ID = 3
         const val CORE_INSTALL_NOTIFICATION_ID = 4
         const val SWITCH_ICON_EXTRACTION_NOTIFICATION_ID = 5
+        const val ROMM_LIBRARY_SYNC_NOTIFICATION_ID = 6
 
         const val REQUEST_CODE_RESUME = 1001
         const val REQUEST_CODE_QUIT = 1002

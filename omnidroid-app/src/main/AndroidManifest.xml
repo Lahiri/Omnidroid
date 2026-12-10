@@ -35,6 +35,8 @@
     <application
         android:name="com.omnidroid.app.OmnidroidApplication"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:appCategory="game"
         android:banner="@mipmap/ic_banner"
         android:icon="@mipmap/omnidroid_launcher"
@@ -310,6 +312,15 @@
 
         <activity
             android:name="com.omnidroid.app.shared.savesync.PreGameSyncActivity"
+            android:theme="@style/OmnidroidMaterialTheme" />
+
+        <activity
+            android:name="com.omnidroid.app.shared.game.RomMRomDownloadActivity"
+            android:configChanges="orientation|screenSize|screenLayout"
+            android:theme="@style/OmnidroidMaterialTheme" />
+
+        <activity
+            android:name="com.omnidroid.app.mobile.feature.settings.savesync.ActivateRomMActivity"
             android:theme="@style/OmnidroidMaterialTheme" />
 
         <activity

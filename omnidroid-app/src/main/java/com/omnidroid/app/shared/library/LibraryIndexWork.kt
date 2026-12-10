@@ -69,6 +69,9 @@ class LibraryIndexWork
             // Independent connected work: provider availability never delays local scanning.
             ArtworkEnrichmentWork.schedule(applicationContext, reset = true)
 
+            // The remote RomM library piggybacks on the local library scan.
+            com.omnidroid.app.shared.romm.RomMLibrarySyncWork.enqueueManualWork(applicationContext)
+
             return Result.success()
         }
 

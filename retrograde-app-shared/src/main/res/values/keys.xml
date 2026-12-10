@@ -6,4 +6,13 @@
     <string name="pref_key_extenral_folder" translatable="false">external_folder</string>
     <string name="pref_key_legacy_external_folder" translatable="false">legacy_external_folder</string>
     <string name="pref_key_custom_saves_folder" translatable="false">custom_saves_folder</string>
+
+    <string name="pref_key_romm_server_url" translatable="false">romm_server_url</string>
+    <string name="pref_key_romm_api_token" translatable="false">romm_api_token</string>
+    <string name="pref_key_romm_last_sync" translatable="false">romm_last_sync</string>
+    <string name="pref_key_romm_last_library_sync" translatable="false">romm_last_library_sync</string>
+    <string name="pref_key_romm_last_library_sync_error" translatable="false">romm_last_library_sync_error</string>
+    <string name="pref_key_romm_save_sync_enable" translatable="false">romm_save_sync_enable</string>
+    <string name="pref_key_romm_library_sync_enable" translatable="false">romm_library_sync_enable</string>
+    <string name="pref_key_romm_library_sync_systems" translatable="false">romm_library_sync_systems</string>
 </resources>

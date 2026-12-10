@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- The RomM server credentials must never leave the device. -->
+    <exclude domain="sharedpref" path="romm_config.xml" />
+    <exclude domain="sharedpref" path="romm_config_secure.xml" />
+</full-backup-content>

@@ -54,6 +54,8 @@ interface SettingsSubscreenEntryPoint {
     fun inputDeviceManager(): InputDeviceManager
 
     fun saveSyncManager(): SaveSyncManager
+
+    fun romMConfig(): com.omnidroid.lib.savesync.romm.RomMConfig
 }
 
 @Composable
@@ -120,6 +122,7 @@ internal fun SettingsSubscreenContent(
                             context.applicationContext as Application,
                             entryPoint.saveSyncManager(),
                             entryPoint.directoriesManager(),
+                            entryPoint.romMConfig(),
                         ),
                 )
             SaveSyncSettingsScreen(modifier = modifier, viewModel = vm)

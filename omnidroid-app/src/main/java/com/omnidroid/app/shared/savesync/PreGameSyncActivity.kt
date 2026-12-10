@@ -16,9 +16,13 @@ import com.omnidroid.common.kotlin.serializable
 import com.omnidroid.lib.android.RetrogradeComponentActivity
 import com.omnidroid.lib.library.SystemCoreConfig
 import com.omnidroid.lib.library.db.entity.Game
+import com.omnidroid.lib.library.romm.RomMGameSyncer
 import com.omnidroid.lib.savesync.SaveSyncManager
 import com.omnidroid.lib.savesync.SaveSyncRequest
+import com.omnidroid.lib.savesync.romm.RomMConfig
+import com.omnidroid.lib.savesync.romm.RomMSyncPreferences
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,6 +35,19 @@ class PreGameSyncActivity : RetrogradeComponentActivity() {
 
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
+
+    @Inject
+    lateinit var romMGameSyncer: RomMGameSyncer
+
+    @Inject
+    lateinit var romMConfig: RomMConfig
+
+    @Inject
+    lateinit var settingsManager: com.omnidroid.app.mobile.feature.settings.SettingsManager
+
+    @Inject
+    @ApplicationContext
+    lateinit var appContext: android.content.Context
 
     private var syncJob: Job? = null
     private var finished = false
@@ -66,22 +83,29 @@ class PreGameSyncActivity : RetrogradeComponentActivity() {
             lifecycleScope.launch {
                 val work =
                     launch {
-                        saveSyncManager.sync(
-                            SaveSyncRequest(
-                                cores = setOf(coreConfig.coreID),
-                                gameFileName =
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        com.omnidroid.lib.savesync
-                                            .GameCloudSyncPreferences(
-                                                applicationContext,
-                                            ).syncFileName(game)
-                                    },
-                                includeSaves = true,
-                                includeStates = true,
-                                includePreviews = true,
-                                gameSystemId = game.systemId,
-                            ),
-                        )
+                        if (RomMSyncPreferences(appContext).isSaveSyncBackend(romMConfig)) {
+                            // The RomM backend syncs only this game, scoped server-side by rom_id.
+                            val syncStates =
+                                settingsManager.syncStatesCores().contains(coreConfig.coreID.coreName)
+                            romMGameSyncer.syncGame(game, coreConfig.coreID.coreName, syncStates)
+                        } else {
+                            saveSyncManager.sync(
+                                SaveSyncRequest(
+                                    cores = setOf(coreConfig.coreID),
+                                    gameFileName =
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            com.omnidroid.lib.savesync
+                                                .GameCloudSyncPreferences(
+                                                    applicationContext,
+                                                ).syncFileName(game)
+                                        },
+                                    includeSaves = true,
+                                    includeStates = true,
+                                    includePreviews = true,
+                                    gameSystemId = game.systemId,
+                                ),
+                            )
+                        }
                     }
                 val completed =
                     withTimeoutOrNull(TIMEOUT_MS) {

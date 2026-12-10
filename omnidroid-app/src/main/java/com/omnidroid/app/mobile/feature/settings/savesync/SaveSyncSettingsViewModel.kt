@@ -13,6 +13,7 @@ import com.omnidroid.lib.savesync.CloudSaveProviderInfo
 import com.omnidroid.lib.savesync.ConflictResolution
 import com.omnidroid.lib.savesync.SaveConflict
 import com.omnidroid.lib.savesync.SaveSyncManager
+import com.omnidroid.lib.savesync.romm.RomMConfig
 import com.omnidroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,11 +22,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
 
 class SaveSyncSettingsViewModel(
     private val application: Application,
     private val saveSyncManager: SaveSyncManager,
     private val directoriesManager: DirectoriesManager,
+    private val romMConfig: RomMConfig,
 ) : ViewModel() {
     private val migrationManager = LemuroidMigrationManager(application.applicationContext, directoriesManager)
 
@@ -33,9 +36,10 @@ class SaveSyncSettingsViewModel(
         private val application: Application,
         private val saveSyncManager: SaveSyncManager,
         private val directoriesManager: DirectoriesManager,
+        private val romMConfig: RomMConfig,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SaveSyncSettingsViewModel(application, saveSyncManager, directoriesManager) as T
+            return SaveSyncSettingsViewModel(application, saveSyncManager, directoriesManager, romMConfig) as T
         }
     }
 
@@ -50,6 +54,9 @@ class SaveSyncSettingsViewModel(
         val providers: List<CloudSaveProviderInfo> = emptyList(),
         val conflicts: List<SaveConflict> = emptyList(),
         val lemuroidStats: LemuroidMigrationManager.LemuroidSaveStats? = null,
+        val rommConfigured: Boolean = false,
+        val rommServerUrl: String = "",
+        val rommLibrarySyncInfo: String = "",
     )
 
     private val refreshTick = MutableStateFlow(0)
@@ -91,8 +98,31 @@ class SaveSyncSettingsViewModel(
         val stats = withContext(Dispatchers.IO) {
             migrationManager.detectLemuroidSaves()
         }
+        val rommConfigured = romMConfig.isConfigured()
+        val rommLibrarySyncInfo =
+            if (!rommConfigured) {
+                ""
+            } else {
+                val error = romMConfig.getLastLibrarySyncError()
+                if (error.isNotBlank()) {
+                    getContext().getString(
+                        com.omnidroid.R.string.romm_library_sync_last_failed,
+                        error,
+                    )
+                } else {
+                    val timestamp = romMConfig.getLastLibrarySyncTimestamp()
+                    if (timestamp > 0) {
+                        getContext().getString(
+                            com.omnidroid.R.string.romm_library_sync_last_completed,
+                            SimpleDateFormat.getDateTimeInstance().format(timestamp),
+                        )
+                    } else {
+                        getContext().getString(com.omnidroid.R.string.romm_library_sync_never_synced)
+                    }
+                }
+            }
         State(
-            isConfigured = saveSyncManager.isConfigured(),
+            isConfigured = saveSyncManager.isConfigured() || rommConfigured,
             savesSpace = saveSyncManager.computeSavesSpace(),
             lastSyncInfo = saveSyncManager.getLastSyncInfo(),
             coreNames = CoreID.values().map { it.coreName },
@@ -100,6 +130,9 @@ class SaveSyncSettingsViewModel(
             providers = saveSyncManager.getProviders(),
             conflicts = saveSyncManager.getConflicts(),
             lemuroidStats = stats,
+            rommConfigured = rommConfigured,
+            rommServerUrl = if (rommConfigured) romMConfig.getServerUrl() else "",
+            rommLibrarySyncInfo = rommLibrarySyncInfo,
         )
     }
 

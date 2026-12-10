@@ -81,6 +81,7 @@ object deps {
                 const val ktx = "androidx.fragment:fragment-ktx:${versions.fragment}"
             }
             const val documentfile = "androidx.documentfile:documentfile:1.1.0"
+            const val securityCrypto = "androidx.security:security-crypto:1.1.0-alpha06"
             object activity {
                 const val activity = "androidx.activity:activity:${versions.activity}"
                 const val activityKtx = "androidx.activity:activity-ktx:${versions.activity}"
@@ -156,6 +157,8 @@ object deps {
         const val flowPreferences          = "com.fredporciuncula:flow-preferences:1.8.0"
         const val timber                   = "com.jakewharton.timber:timber:5.0.1"
         const val material                 = "com.google.android.material:material:1.12.0"
+        const val zxingEmbedded            = "com.journeyapps:zxing-android-embedded:4.3.0"
+        const val zxingCore                = "com.google.zxing:core:3.3.0" // 3.4+ requires API 24
         const val guava                    = "com.google.guava:guava:33.4.0-android"
         const val harmony                  = "com.frybits.harmony:harmony:1.1.9"
         const val startup                  = "androidx.startup:startup-runtime:1.2.0"
