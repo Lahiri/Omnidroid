@@ -84,24 +84,11 @@ class RomMLibrarySyncer(
         val romIds = romsBySystem.map { it.first.id }.toSet()
 
         // A local game with the same file name is the same rom: no virtual entry is created for it.
-        // The scanner indexes zipped roms with the name inside the archive, so index the document
-        // name too. Data files also identify local multi-part roms.
-        val localGamesByKey = buildMap {
-            val localGames = gameDao.selectAll().filterNot { RomMUris.isRemoteUri(it.fileUri) }
-            val localGamesById = localGames.associateBy { it.id }
-            localGames.forEach { game ->
-                val sourceName = localDocumentName(appContext, Uri.parse(game.fileUri))
-                localFileNames(game.fileName, sourceName).forEach { put(game.systemId to it, game) }
-            }
-            retrogradeDatabase.dataFileDao().selectAll().forEach { dataFile ->
-                localGamesById[dataFile.gameId]?.let { game ->
-                    put(
-                        game.systemId to fileNameWithoutExtension(dataFile.fileName).lowercase(Locale.ROOT),
-                        game,
-                    )
-                }
-            }
-        }
+        val localGamesByKey = localGamesByKey(availableOnly = true)
+        // A game whose file was deleted from the disk (the scanner marks it unavailable) reverts
+        // to its remote entry: the dead row is replaced by the virtual one, which inherits its
+        // user data — the reverse of the download merge.
+        val deadGamesByKey = localGamesByKey(availableOnly = false)
 
         val existingRemoteGames =
             gameDao.selectRemoteGames().mapNotNull { game ->
@@ -112,11 +99,10 @@ class RomMLibrarySyncer(
         val toInsert = mutableListOf<Game>()
         val toUpdate = mutableListOf<Game>()
         val locallyAvailableRomIds = mutableSetOf<Int>()
+        val replacedDeadGames = mutableListOf<Game>()
 
         for ((rom, system) in romsBySystem) {
-            val localGame =
-                localGamesByKey[system.dbname to rom.fsName.lowercase(Locale.ROOT)]
-                    ?: localGamesByKey[system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)]
+            val localGame = matchLocalRom(rom, system, localGamesByKey)
             if (localGame != null) {
                 locallyAvailableRomIds.add(rom.id)
                 reconcileMetadata(rom, localGame)?.let { toUpdate.add(it) }
@@ -125,24 +111,30 @@ class RomMLibrarySyncer(
 
             val game = rom.toVirtualGame(system, now)
             val existing = existingRemoteGames[rom.id]
+            val deadGame = matchLocalRom(rom, system, deadGamesByKey)
+            if (deadGame != null) replacedDeadGames.add(deadGame)
+
             if (existing == null) {
-                toInsert.add(game)
-            } else if (
-                existing.fileName != game.fileName ||
-                existing.title != game.title ||
-                existing.systemId != game.systemId ||
-                existing.coverFrontUrl != game.coverFrontUrl
-            ) {
-                // Preserve user data and any other columns attached to the remote entry.
-                toUpdate.add(
-                    existing.copy(
-                        fileName = game.fileName,
-                        title = game.title,
-                        systemId = game.systemId,
-                        coverFrontUrl = game.coverFrontUrl,
-                        lastIndexedAt = now,
-                    ),
-                )
+                toInsert.add(deadGame?.let { game.withUserDataOf(it) } ?: game)
+            } else {
+                var merged = existing.withUserDataOf(deadGame)
+                if (
+                    merged.fileName != game.fileName ||
+                    merged.title != game.title ||
+                    merged.systemId != game.systemId ||
+                    merged.coverFrontUrl != game.coverFrontUrl
+                ) {
+                    // Preserve user data and any other columns attached to the remote entry.
+                    merged =
+                        merged.copy(
+                            fileName = game.fileName,
+                            title = game.title,
+                            systemId = game.systemId,
+                            coverFrontUrl = game.coverFrontUrl,
+                            lastIndexedAt = now,
+                        )
+                }
+                if (merged != existing) toUpdate.add(merged)
             }
         }
 
@@ -158,6 +150,7 @@ class RomMLibrarySyncer(
             gameDao.insert(toInsert)
             gameDao.update(toUpdate)
             gameDao.delete(toDelete)
+            gameDao.delete(replacedDeadGames)
         }
     }
 
@@ -167,6 +160,53 @@ class RomMLibrarySyncer(
      * file: the display name and cover are kept in sync with the server. User customizations
      * (custom name, custom cover) take precedence at display time and are never overwritten.
      */
+    /**
+     * Local games by (system, file name) key. The scanner indexes zipped roms with the name inside
+     * the archive, so the document name is keyed too; data files identify local multi-part roms.
+     */
+    private suspend fun localGamesByKey(availableOnly: Boolean): Map<Pair<String, String>, Game> =
+        buildMap {
+            val localGames =
+                retrogradeDatabase.gameDao().selectAll()
+                    .filterNot { RomMUris.isRemoteUri(it.fileUri) }
+                    .filter { it.isAvailable == availableOnly }
+            val localGamesById = localGames.associateBy { it.id }
+            localGames.forEach { game ->
+                val sourceName = localDocumentName(appContext, Uri.parse(game.fileUri))
+                localFileNames(game.fileName, sourceName).forEach { put(game.systemId to it, game) }
+            }
+            retrogradeDatabase.dataFileDao().selectAll().forEach { dataFile ->
+                localGamesById[dataFile.gameId]?.let { game ->
+                    put(
+                        game.systemId to fileNameWithoutExtension(dataFile.fileName).lowercase(Locale.ROOT),
+                        game,
+                    )
+                }
+            }
+        }
+
+    private fun matchLocalRom(
+        rom: RomMRom,
+        system: SystemID,
+        gamesByKey: Map<Pair<String, String>, Game>,
+    ): Game? =
+        gamesByKey[system.dbname to rom.fsName.lowercase(Locale.ROOT)]
+            ?: gamesByKey[system.dbname to rom.fsNameNoExt.lowercase(Locale.ROOT)]
+
+    /** Inherits the user data of [other] (a dead local row): remote values win only when set. */
+    private fun Game.withUserDataOf(other: Game?): Game =
+        if (other == null) {
+            this
+        } else {
+            copy(
+                lastPlayedAt = other.lastPlayedAt ?: lastPlayedAt,
+                isFavorite = isFavorite || other.isFavorite,
+                customName = other.customName ?: customName,
+                customCoverPath = other.customCoverPath ?: customCoverPath,
+                customCoverOrigin = if (other.customCoverPath != null) other.customCoverOrigin else customCoverOrigin,
+            )
+        }
+
     private fun reconcileMetadata(
         rom: RomMRom,
         localGame: Game,
