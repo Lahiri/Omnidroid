@@ -96,18 +96,23 @@ class RomMClient(serverUrl: String, apiToken: String) {
     /** Returns the full metadata of a single rom. */
     suspend fun getRom(romId: Int): RomMRom = decode(execute { api.getRom(romId) }, RomMRom.serializer(), "rom")
 
-    /** Returns the content of a rom, as a zip for multi-part roms. The body must be consumed or closed. */
-    suspend fun downloadRomContent(
+    /**
+     * Downloads a single file of a rom through the per-file route (RomM 5; what the web UI's
+     * per-file download uses). No legacy fallback: a missing route must surface as a 404.
+     */
+    suspend fun downloadRomFile(
         romId: Int,
         fileName: String,
-    ): Response<ResponseBody> =
-        try {
-            execute { api.downloadRomContentByName(romId, fileName) }
-        } catch (e: RomMException) {
-            // RomM 4 exposes the rom content directly on the rom id.
-            if (e.code != 404) throw e
-            execute { api.downloadRomContent(romId) }
-        }
+        fileId: Int,
+    ): Response<ResponseBody> = execute { api.downloadRomContentByName(romId, fileName, fileId.toString()) }
+
+    /**
+     * Downloads the rom content through the legacy rom-level route: the raw file for
+     * single-file roms, a zip for multi-part ones. Only used for servers without the per-file
+     * route: the rom-level zip is served broken by some RomM builds.
+     */
+    suspend fun downloadRomContent(romId: Int): Response<ResponseBody> =
+        execute { api.downloadRomContent(romId) }
 
     suspend fun getAllSaves(): List<RomMAsset> =
         decode(execute { api.getSaves() }, listSerializer(RomMAsset.serializer()), "saves")

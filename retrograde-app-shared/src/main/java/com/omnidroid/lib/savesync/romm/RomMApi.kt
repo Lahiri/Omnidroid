@@ -57,6 +57,9 @@ interface RomMApi {
     suspend fun downloadRomContentByName(
         @Path("id") id: Int,
         @Path("fileName") fileName: String,
+        // Comma-separated server-side file ids: selecting a single file makes the server serve
+        // it raw (an X-Accel redirect); without it a multi-part rom is served as a zip manifest.
+        @Query("file_ids") fileIds: String? = null,
     ): Response<ResponseBody>
 
     @GET("api/saves")

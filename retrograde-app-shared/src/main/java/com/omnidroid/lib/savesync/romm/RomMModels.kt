@@ -27,6 +27,8 @@ data class RomMRom(
 
 @Serializable
 data class RomMRomFile(
+    // The server-side file id, used to select single files for download (file_ids query param).
+    val id: Int? = null,
     @SerialName("file_name") val fileName: String? = null,
     @SerialName("crc_hash") val crcHash: String? = null,
     @SerialName("md5_hash") val md5Hash: String? = null,

@@ -27,6 +27,7 @@ import com.omnidroid.lib.library.romm.RomMUris
 import com.omnidroid.lib.savesync.romm.RomMClient
 import com.omnidroid.lib.savesync.romm.RomMConfig
 import com.omnidroid.lib.savesync.romm.RomMException
+import com.omnidroid.lib.savesync.romm.RomMRom
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import java.io.BufferedInputStream
 import java.io.InputStream
 import java.util.UUID
 import java.util.zip.ZipInputStream
@@ -111,30 +113,12 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
             val pending = mutableListOf<PendingFile>()
 
             try {
-                val body =
-                    client.downloadRomContent(romId, rom.fsName).body()
-                        ?: throw RomMException("Empty download response")
-
-                body.use {
-                    setStatusText(getString(R.string.romm_download_progress))
-                    if (rom.files.size > 1) {
-                        // The server returns multi-part roms as a zip, which is extracted in the
-                        // platform folder, so the scanner can group the files into a single game.
-                        ZipInputStream(it.byteStream()).use { zip ->
-                            while (true) {
-                                val entry = zip.nextEntry ?: break
-                                val entryName = entry.name.substringAfterLast('/')
-                                if (!entry.isDirectory && entryName.isNotEmpty()) {
-                                    if (pending.any { existing -> existing.fileName.equals(entryName, ignoreCase = true) }) {
-                                        throw RomMException("Duplicate file in download: $entryName")
-                                    }
-                                    pending.add(writeTempFile(directory, entryName, zip, entry.size))
-                                }
-                            }
-                        }
-                    } else {
-                        pending.add(writeTempFile(directory, rom.fsName, it.byteStream(), it.contentLength()))
-                    }
+                // Each file is downloaded through the per-file route, which is what the RomM web
+                // UI's per-file download uses. The rom-level zip download is served broken (a tiny
+                // corrupt archive) by some RomM builds, so it is only a fallback for servers
+                // without the per-file route.
+                if (!downloadFilesIndividually(client, romId, rom, directory, pending)) {
+                    downloadRomLevelContent(client, romId, rom, directory, pending)
                 }
 
                 finalizeFiles(directory, pending)
@@ -293,6 +277,82 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
                 if (!backup.delete()) Timber.w("RomM: could not remove download backup %s", backup.uri)
             }
         }
+
+    /**
+     * Downloads every file of the rom through the per-file route, selecting each file with its
+     * server-side id (file_ids): a single selected file is served raw through the web server,
+     * while the unfiltered multi-part response is a zip manifest which requires an nginx module
+     * that not every RomM install has. Returns false when the selection is not possible (no file
+     * ids in the listing) or the server does not have the route (a 404 before anything is staged).
+     */
+    private suspend fun downloadFilesIndividually(
+        client: RomMClient,
+        romId: Int,
+        rom: RomMRom,
+        directory: DocumentFile,
+        pending: MutableList<PendingFile>,
+    ): Boolean {
+        val files = rom.files.filter { !it.fileName.isNullOrBlank() }
+        if (files.isEmpty() || files.any { it.id == null }) return false
+
+        files.forEachIndexed { index, romFile ->
+            val fileName = romFile.fileName!!.substringAfterLast('/')
+            try {
+                val body =
+                    client.downloadRomFile(romId, fileName, romFile.id!!).body()
+                        ?: throw RomMException("Empty download response")
+                body.use {
+                    setStatusText(getString(R.string.romm_download_progress))
+                    if (pending.any { existing -> existing.fileName.equals(fileName, ignoreCase = true) }) {
+                        throw RomMException("Duplicate file in download: $fileName")
+                    }
+                    pending.add(writeTempFile(directory, fileName, it.byteStream(), it.contentLength()))
+                }
+            } catch (e: RomMException) {
+                if (e.code == 404 && index == 0 && pending.isEmpty()) return false
+                throw e
+            }
+        }
+        return true
+    }
+
+    /** Legacy rom-level download: the raw file, or a zip for multi-part roms, detected by magic bytes. */
+    private suspend fun downloadRomLevelContent(
+        client: RomMClient,
+        romId: Int,
+        rom: RomMRom,
+        directory: DocumentFile,
+        pending: MutableList<PendingFile>,
+    ) {
+        val body =
+            client.downloadRomContent(romId).body()
+                ?: throw RomMException("Empty download response")
+        body.use {
+            setStatusText(getString(R.string.romm_download_progress))
+            val input = BufferedInputStream(it.byteStream(), 64 * 1024)
+            input.mark(2)
+            val isZip = input.read() == 'P'.code && input.read() == 'K'.code
+            input.reset()
+            if (isZip) {
+                // The server returns multi-part roms as a zip, which is extracted in the
+                // platform folder, so the scanner can group the files into a single game.
+                ZipInputStream(input).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val entryName = entry.name.substringAfterLast('/')
+                        if (!entry.isDirectory && entryName.isNotEmpty()) {
+                            if (pending.any { existing -> existing.fileName.equals(entryName, ignoreCase = true) }) {
+                                throw RomMException("Duplicate file in download: $entryName")
+                            }
+                            pending.add(writeTempFile(directory, entryName, zip, entry.size))
+                        }
+                    }
+                }
+            } else {
+                pending.add(writeTempFile(directory, rom.fsName, input, it.contentLength()))
+            }
+        }
+    }
 
     private fun findScannedFileUri(
         directory: DocumentFile,
