@@ -14,6 +14,7 @@ import com.omnidroid.lib.android.RetrogradeActivity
 import com.omnidroid.lib.preferences.SharedPreferencesHelper
 import com.omnidroid.lib.storage.DirectoriesManager
 import dagger.hilt.android.AndroidEntryPoint
+import timber.log.Timber
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -28,6 +29,8 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
             val intent =
                 Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                     this.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // Write access is needed to save RomM downloads into the library folder.
+                    this.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     this.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     this.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
                     this.putExtra(Intent.EXTRA_LOCAL_ONLY, true)
@@ -60,12 +63,17 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
             val currentValue: String? = sharedPreferences.getString(preferenceKey, null)
             val newValue = resultData?.data
 
-            if (newValue != null && newValue.toString() != currentValue) {
+            if (newValue != null) {
+                // The permissions are refreshed even when the folder is unchanged: re-selecting
+                // the same folder is the way to heal grants taken by older app versions (e.g.
+                // read-only, taken before RomM downloads needed write access).
                 updatePersistableUris(newValue)
 
-                sharedPreferences.edit().apply {
-                    this.putString(preferenceKey, newValue.toString())
-                    this.apply()
+                if (newValue.toString() != currentValue) {
+                    sharedPreferences.edit().apply {
+                        this.putString(preferenceKey, newValue.toString())
+                        this.apply()
+                    }
                 }
             }
 
@@ -80,18 +88,31 @@ class StorageFrameworkPickerLauncher : RetrogradeActivity() {
         val customSavesUriString = savePrefs.getString(customSavesKey, null)
 
         contentResolver.persistedUriPermissions
-            .filter { it.isReadPermission }
+            .filter { it.isReadPermission || it.isWritePermission }
             .filter { it.uri != uri && it.uri.toString() != customSavesUriString }
             .forEach {
                 runCatching {
-                    contentResolver.releasePersistableUriPermission(
-                        it.uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
+                    var releaseFlags = 0
+                    if (it.isReadPermission) releaseFlags = releaseFlags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (it.isWritePermission) releaseFlags = releaseFlags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    if (releaseFlags != 0) {
+                        contentResolver.releasePersistableUriPermission(it.uri, releaseFlags)
+                    }
                 }
             }
 
-        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Write is needed to save RomM downloads; providers which cannot offer it (e.g. some OTG
+        // roots) keep the stock read-only behavior, and the RomM download fails with its
+        // "select the folder again" error.
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            Timber.w(e, "Write permission not offered for the roms folder")
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
 
     private fun startLibraryIndexWork() {
