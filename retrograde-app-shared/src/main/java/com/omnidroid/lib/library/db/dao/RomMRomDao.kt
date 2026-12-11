@@ -34,13 +34,4 @@ interface RomMRomDao {
         fsNameNoExt: String,
         systemId: String? = null,
     ): List<RomMRomEntity>
-
-    @Query(
-        "SELECT * FROM romm_roms WHERE crcHash = :crcHash COLLATE NOCASE " +
-            "AND (:systemId IS NULL OR systemId = :systemId)",
-    )
-    suspend fun findByCrcHash(
-        crcHash: String,
-        systemId: String? = null,
-    ): List<RomMRomEntity>
 }

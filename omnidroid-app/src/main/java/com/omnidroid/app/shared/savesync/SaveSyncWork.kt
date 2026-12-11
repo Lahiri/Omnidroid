@@ -56,13 +56,17 @@ class SaveSyncWork
         private val romMGameSyncer: RomMGameSyncer,
     ) : CoroutineWorker(context, workerParams) {
         override suspend fun doWork(): Result {
+            val gameFileName = inputData.getString(GAME_FILE_NAME)
+
             if (!shouldPerformSaveSync()) {
+                // Library sync is independent of save sync and still piggybacks on manual/auto triggers.
+                if (gameFileName == null && (!inputData.getBoolean(IS_AUTO, false) || settingsManager.autoSaveSync())) {
+                    RomMLibrarySyncWork.enqueueManualWork(applicationContext)
+                }
                 return Result.success()
             }
 
             displayNotification()
-
-            val gameFileName = inputData.getString(GAME_FILE_NAME)
 
             if (isRomMBackendActive()) {
                 performRomMSync(gameFileName)
@@ -88,8 +92,8 @@ class SaveSyncWork
                 if (gameFileName != null) {
                     val gameSystemId = inputData.getString(GAME_SYSTEM_ID)
                     val game =
-                        retrogradeDb.gameDao().selectAll().firstOrNull {
-                            it.fileName == gameFileName && it.systemId == gameSystemId
+                        retrogradeDb.gameDao().selectByFileName(gameFileName).firstOrNull {
+                            it.systemId == gameSystemId
                         } ?: return
                     if (RomMUris.isRemoteUri(game.fileUri)) return
                     val coreConfig =
@@ -104,6 +108,8 @@ class SaveSyncWork
                             .toSet()
                     romMSaveSyncManager.sync(coresToSync)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Timber.e(e, "Error in RomM saves sync")
             }

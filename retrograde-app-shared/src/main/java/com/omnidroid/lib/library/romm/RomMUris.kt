@@ -9,11 +9,11 @@ import com.omnidroid.lib.savesync.romm.RomMRom
  * variant is enough for Omnidroid's square grid.
  */
 fun RomMRom.smallCoverUrl(serverUrl: String): String? {
-    val path = pathCoverSmall ?: pathCoverS
+    val path = pathCoverSmall?.takeIf { it.isNotBlank() } ?: pathCoverS?.takeIf { it.isNotBlank() }
     if (path != null) {
         return serverUrl.trimEnd('/') + "/" + path.trimStart('/')
     }
-    return urlCover?.replace("/t_original/", "/t_cover_big/")
+    return urlCover?.takeIf { it.isNotBlank() }?.replace("/t_original/", "/t_cover_big/")
 }
 
 /** Helpers for the pseudo fileUri scheme which identifies remote RomM games in the games table. */
@@ -24,5 +24,6 @@ object RomMUris {
 
     fun isRemoteUri(fileUri: String): Boolean = fileUri.startsWith(SCHEME)
 
-    fun romId(fileUri: String): Int? = fileUri.removePrefix(SCHEME).toIntOrNull()
+    fun romId(fileUri: String): Int? =
+        if (isRemoteUri(fileUri)) fileUri.removePrefix(SCHEME).toIntOrNull() else null
 }

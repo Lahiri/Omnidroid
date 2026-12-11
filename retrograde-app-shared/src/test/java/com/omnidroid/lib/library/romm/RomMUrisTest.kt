@@ -32,6 +32,7 @@ class RomMUrisTest {
         assertFalse(RomMUris.isRemoteUri("file:///storage/Game.zip"))
         assertNull(RomMUris.romId("content://folder/Game.zip"))
         assertNull(RomMUris.romId("romm://not-a-number"))
+        assertNull(RomMUris.romId("42"))
     }
 
     @Test
@@ -47,13 +48,15 @@ class RomMUrisTest {
     fun fallsBackToTheRomM4CoverPathThenToTheExternalUrl() {
         assertEquals(
             "https://romm.example.com/assets/romm/resources/1/cover/s.png",
-            rom(pathCoverS = "/assets/romm/resources/1/cover/s.png").smallCoverUrl("https://romm.example.com/"),
+            rom(pathCoverSmall = "   ", pathCoverS = "/assets/romm/resources/1/cover/s.png")
+                .smallCoverUrl("https://romm.example.com/"),
         )
         assertEquals(
             "https://images.igdb.com/igdb/image/upload/t_cover_big/co1r7r.jpg",
             rom(urlCover = "https://images.igdb.com/igdb/image/upload/t_original/co1r7r.jpg")
                 .smallCoverUrl("https://romm.example.com/"),
         )
+        assertNull(rom(pathCoverSmall = "", pathCoverS = "", urlCover = "  ").smallCoverUrl("https://romm.example.com/"))
         assertNull(rom().smallCoverUrl("https://romm.example.com/"))
     }
 }

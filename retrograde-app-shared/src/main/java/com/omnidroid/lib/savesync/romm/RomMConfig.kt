@@ -58,10 +58,12 @@ class RomMConfig(private val appContext: Context) {
             .remove(appContext.getString(R.string.pref_key_romm_last_library_sync))
             .remove(appContext.getString(R.string.pref_key_romm_last_library_sync_error))
             .apply()
-        securePreferences
-            .edit()
-            .remove(appContext.getString(R.string.pref_key_romm_api_token))
-            .apply()
+        if (secureFileExists()) {
+            securePreferences
+                .edit()
+                .remove(appContext.getString(R.string.pref_key_romm_api_token))
+                .apply()
+        }
     }
 
     fun getLastSyncTimestamp(): Long =
@@ -132,7 +134,8 @@ class RomMConfig(private val appContext: Context) {
         /** Normalizes user input into an API base URL: adds the scheme and a single trailing slash. */
         fun normalizeServerUrl(url: String): String {
             var result = url.trim()
-            if (result.isNotEmpty() && !result.startsWith("http://") && !result.startsWith("https://")) {
+            if (result.isEmpty()) return ""
+            if (!result.startsWith("http://") && !result.startsWith("https://")) {
                 result = "https://$result"
             }
             while (result.endsWith("/")) {

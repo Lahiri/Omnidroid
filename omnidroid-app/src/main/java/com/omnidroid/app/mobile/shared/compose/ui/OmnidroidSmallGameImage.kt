@@ -7,8 +7,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
@@ -31,13 +29,7 @@ fun OmnidroidSmallGameImage(
 
     val fallbackPainter = rememberDrawablePainter(fallbackDrawable)
     val desaturationFilter =
-        remember(game.id) {
-            if (RomMUris.isRemoteUri(game.fileUri)) {
-                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-            } else {
-                null
-            }
-        }
+        if (RomMUris.isRemoteUri(game.fileUri)) RemoteGameDesaturationFilter else null
     var aspect by remember(game.id) {
         mutableFloatStateOf(CoverUtils.getCachedCoverAspectRatio(context, game) ?: 1f)
     }

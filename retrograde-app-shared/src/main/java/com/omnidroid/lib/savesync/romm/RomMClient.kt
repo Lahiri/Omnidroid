@@ -1,6 +1,6 @@
 package com.omnidroid.lib.savesync.romm
 
-import com.omnidroid.common.kotlin.writeBytesAtomic
+import android.util.AtomicFile
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -18,6 +18,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import timber.log.Timber
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Thin wrapper around the RomM HTTP API, decoding json payloads with kotlinx.serialization. */
@@ -42,10 +43,15 @@ class RomMClient(serverUrl: String, apiToken: String) {
     suspend fun testConnection(): String? =
         try {
             val response = api.getCurrentUser()
-            when {
-                response.isSuccessful -> null
-                response.code() == 401 || response.code() == 403 -> "The server rejected the API token."
-                else -> "The server responded with error code ${response.code()}."
+            try {
+                when {
+                    response.isSuccessful -> null
+                    response.code() == 401 || response.code() == 403 -> "The server rejected the API token."
+                    else -> "The server responded with error code ${response.code()}."
+                }
+            } finally {
+                response.body()?.close()
+                response.errorBody()?.close()
             }
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
@@ -54,7 +60,7 @@ class RomMClient(serverUrl: String, apiToken: String) {
     /** Exchanges a single-use pairing code created from the RomM web UI for a Client API Token. */
     suspend fun exchangePairCode(pairCode: String): String {
         // The server ignores dashes and letter case.
-        val normalizedCode = pairCode.replace("-", "").trim().uppercase()
+        val normalizedCode = pairCode.replace("-", "").trim().uppercase(Locale.ROOT)
         val payload =
             JsonObject(mapOf("code" to JsonPrimitive(normalizedCode)))
                 .toString()
@@ -156,7 +162,7 @@ class RomMClient(serverUrl: String, apiToken: String) {
         return decodeUploadedAsset(response)
     }
 
-    /** Downloads the content of a save or state into localFile. */
+    /** Downloads the content of a save or state into localFile without buffering it in memory. */
     suspend fun downloadAsset(
         asset: RomMAsset,
         isState: Boolean,
@@ -164,9 +170,18 @@ class RomMClient(serverUrl: String, apiToken: String) {
     ) {
         val response = execute { if (isState) api.downloadState(asset.id) else api.downloadSave(asset.id) }
         localFile.parentFile?.mkdirs()
-        response.body()?.byteStream()?.use { inputStream ->
-            localFile.writeBytesAtomic(inputStream.readBytes())
-        } ?: throw RomMException("Empty response body while downloading ${asset.fileName}")
+        val body = response.body() ?: throw RomMException("Empty response body while downloading ${asset.fileName}")
+        body.byteStream().use { inputStream ->
+            val atomicFile = AtomicFile(localFile)
+            val outputStream = atomicFile.startWrite()
+            try {
+                inputStream.copyTo(outputStream, bufferSize = 64 * 1024)
+                atomicFile.finishWrite(outputStream)
+            } catch (e: Throwable) {
+                atomicFile.failWrite(outputStream)
+                throw e
+            }
+        }
     }
 
     private suspend fun execute(request: suspend () -> Response<ResponseBody>): Response<ResponseBody> {

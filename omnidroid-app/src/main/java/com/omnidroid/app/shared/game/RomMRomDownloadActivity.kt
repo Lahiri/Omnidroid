@@ -11,10 +11,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
+import androidx.room.withTransaction
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.omnidroid.R
 import com.omnidroid.app.shared.library.LibraryIndexScheduler
@@ -116,6 +116,7 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
                         ?: throw RomMException("Empty download response")
 
                 body.use {
+                    setStatusText(getString(R.string.romm_download_progress))
                     if (rom.files.size > 1) {
                         // The server returns multi-part roms as a zip, which is extracted in the
                         // platform folder, so the scanner can group the files into a single game.
@@ -124,7 +125,7 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
                                 val entry = zip.nextEntry ?: break
                                 val entryName = entry.name.substringAfterLast('/')
                                 if (!entry.isDirectory && entryName.isNotEmpty()) {
-                                    if (pending.any { it.fileName == entryName }) {
+                                    if (pending.any { existing -> existing.fileName.equals(entryName, ignoreCase = true) }) {
                                         throw RomMException("Duplicate file in download: $entryName")
                                     }
                                     pending.add(writeTempFile(directory, entryName, zip, entry.size))
@@ -132,7 +133,6 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
                             }
                         }
                     } else {
-                        setStatusText(getString(R.string.romm_download_progress))
                         pending.add(writeTempFile(directory, rom.fsName, it.byteStream(), it.contentLength()))
                     }
                 }
@@ -176,19 +176,23 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
         // The virtual entry is replaced by the scanned local game, keeping the data the user
         // attached to it while it was not local, and the data of a local copy which the download
         // just replaced.
-        withContext(Dispatchers.IO) {
-            retrogradeDatabase.gameDao().update(
-                scannedGame.copy(
-                    lastPlayedAt = game.lastPlayedAt ?: scannedGame.lastPlayedAt,
-                    isFavorite = scannedGame.isFavorite || game.isFavorite,
-                    customName = game.customName ?: scannedGame.customName,
-                    customCoverPath = game.customCoverPath ?: scannedGame.customCoverPath,
-                ),
+        val mergedGame =
+            scannedGame.copy(
+                lastPlayedAt = game.lastPlayedAt ?: scannedGame.lastPlayedAt,
+                isFavorite = scannedGame.isFavorite || game.isFavorite,
+                customName = game.customName ?: scannedGame.customName,
+                customCoverPath = game.customCoverPath ?: scannedGame.customCoverPath,
+                customCoverOrigin =
+                    if (game.customCoverPath != null) game.customCoverOrigin else scannedGame.customCoverOrigin,
             )
-            retrogradeDatabase.gameDao().delete(listOf(game))
+        withContext(Dispatchers.IO) {
+            retrogradeDatabase.withTransaction {
+                retrogradeDatabase.gameDao().update(mergedGame)
+                retrogradeDatabase.gameDao().delete(listOf(game))
+            }
         }
 
-        gameLauncher.launchGameAsync(this, scannedGame, true, TVHelper.isTV(applicationContext))
+        gameLauncher.launchGameAsync(this, mergedGame, true, TVHelper.isTV(applicationContext))
         finish()
     }
 
@@ -225,12 +229,19 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
                 outputStream.use { out ->
                     val buffer = ByteArray(64 * 1024)
                     var copied = 0L
+                    var lastPercent = -1L
                     while (true) {
                         val read = input.read(buffer)
                         if (read == -1) break
                         out.write(buffer, 0, read)
                         copied += read
-                        if (size > 0) setProgress(copied * 100 / size)
+                        if (size > 0) {
+                            val percent = (copied * 100 / size).coerceIn(0L, 100L)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                setProgress(percent)
+                            }
+                        }
                     }
                     out.flush()
                 }
@@ -289,8 +300,9 @@ class RomMRomDownloadActivity : androidx.activity.ComponentActivity() {
         primaryFileName: String,
     ): String? {
         // Multi-part roms are scanned with the cue/m3u sheet as their primary file.
-        val primary = romFiles.firstOrNull { it.endsWith(".cue", true) || it.endsWith(".m3u", true) }
-        val fileName = if (romFiles.size > 1) primary ?: romFiles.first() else primaryFileName
+        val normalizedFiles = romFiles.map { it.substringAfterLast('/') }
+        val primary = normalizedFiles.firstOrNull { it.endsWith(".cue", true) || it.endsWith(".m3u", true) }
+        val fileName = if (normalizedFiles.size > 1) primary ?: normalizedFiles.first() else primaryFileName
         return directory.findFile(fileName)?.uri?.toString()
     }
 

@@ -14,21 +14,21 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import com.google.zxing.integration.android.IntentIntegrator
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import com.omnidroid.R
 import com.omnidroid.app.shared.covers.CoverUtils
 import com.omnidroid.app.shared.romm.RomMLibrarySyncWatcher
 import com.omnidroid.lib.savesync.romm.RomMClient
 import com.omnidroid.lib.savesync.romm.RomMConfig
 import com.omnidroid.lib.savesync.romm.RomMException
-import kotlinx.coroutines.CoroutineScope
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import javax.inject.Inject
 
 /** Allows the user to configure the connection to a self-hosted RomM instance. */
 @AndroidEntryPoint
@@ -36,7 +36,8 @@ class ActivateRomMActivity : ComponentActivity() {
     @Inject
     lateinit var romMLibrarySyncWatcher: RomMLibrarySyncWatcher
 
-    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    @Inject
+    lateinit var romMConfig: RomMConfig
 
     private lateinit var serverUrlInput: EditText
     private lateinit var apiTokenInput: EditText
@@ -46,9 +47,6 @@ class ActivateRomMActivity : ComponentActivity() {
     private lateinit var connectButton: Button
     private lateinit var disconnectButton: Button
     private lateinit var statusText: TextView
-
-    @Inject
-    lateinit var romMConfig: RomMConfig
 
     private var isPairingMode = false
 
@@ -69,11 +67,6 @@ class ActivateRomMActivity : ComponentActivity() {
         } else {
             displayConnectScreen()
         }
-    }
-
-    override fun onDestroy() {
-        coroutineScope.cancel()
-        super.onDestroy()
     }
 
     private fun displayConnectScreen() {
@@ -137,7 +130,7 @@ class ActivateRomMActivity : ComponentActivity() {
         connectButton.isEnabled = false
         statusText.text = getString(R.string.romm_connecting)
 
-        coroutineScope.launch {
+        lifecycleScope.launch {
             val error = performConnectionTest(serverUrl, apiToken)
             handleConnectionResult(error) { romMConfig.saveConfig(serverUrl, apiToken) }
         }
@@ -155,7 +148,7 @@ class ActivateRomMActivity : ComponentActivity() {
         connectButton.isEnabled = false
         statusText.text = getString(R.string.romm_connecting)
 
-        coroutineScope.launch {
+        lifecycleScope.launch {
             val error: String? =
                 withContext(Dispatchers.IO) {
                     try {
@@ -167,6 +160,8 @@ class ActivateRomMActivity : ComponentActivity() {
                         performConnectionTest(serverUrl, apiToken)?.let { return@withContext it }
                         romMConfig.saveConfig(serverUrl, apiToken)
                         null
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         friendlyError(e)
                     }
@@ -182,6 +177,8 @@ class ActivateRomMActivity : ComponentActivity() {
         return withContext(Dispatchers.IO) {
             try {
                 RomMClient(RomMConfig.normalizeServerUrl(serverUrl), apiToken).testConnection()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 friendlyError(e)
             }
@@ -214,7 +211,7 @@ class ActivateRomMActivity : ComponentActivity() {
     /** Handles the content of a scanned QR code, which can be a pair URL or a bare pairing code. */
     private fun handleScanResult(contents: String) {
         // The RomM web UI encodes the pairing code in a <server-url>/pair?code=XXXX-XXXX URL.
-        val pairUrlIndex = contents.lowercase().indexOf("/pair?")
+        val pairUrlIndex = contents.lowercase(Locale.ROOT).indexOf("/pair?")
         if (pairUrlIndex > 0) {
             val serverUrl = contents.substring(0, pairUrlIndex)
             val pairCode = Uri.parse(contents).getQueryParameter("code")
@@ -233,7 +230,7 @@ class ActivateRomMActivity : ComponentActivity() {
     }
 
     private fun isBarePairCode(contents: String): Boolean {
-        return PAIR_CODE_REGEX.matches(contents.replace("-", "").trim().uppercase())
+        return PAIR_CODE_REGEX.matches(contents.replace("-", "").trim().uppercase(Locale.ROOT))
     }
 
     private fun displayInvalidScanMessage() {

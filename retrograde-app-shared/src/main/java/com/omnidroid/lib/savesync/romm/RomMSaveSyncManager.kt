@@ -4,6 +4,7 @@ import android.content.Context
 import com.omnidroid.common.kotlin.calculateMd5
 import com.omnidroid.lib.library.CoreID
 import com.omnidroid.lib.library.db.RetrogradeDatabase
+import com.omnidroid.lib.library.romm.RomMUris
 import com.omnidroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -49,8 +50,8 @@ class RomMSaveSyncManager(
         val client = RomMClient(romMConfig.getServerUrl(), romMConfig.getApiToken())
         // Remote library entries (romm:// uris) have no local files: they never take part in the
         // save/state sync.
-        val games = retrogradeDatabase.gameDao().selectAll().filterNot { it.fileUri.startsWith("romm://") }
-        val romMatcher = RomMatcher(appContext, client.getAllRoms(), games)
+        val games = retrogradeDatabase.gameDao().selectAll().filterNot { RomMUris.isRemoteUri(it.fileUri) }
+        val romMatcher = RomMatcher(appContext, client.getAllRoms(withExtra = true), games)
 
         syncFolder(
             client = client,
@@ -90,7 +91,7 @@ class RomMSaveSyncManager(
         val remoteAssetsByKey =
             remoteAssets
                 .groupBy { assetKey(it.romId, it.fileName) }
-                .mapValues { (_, versions) -> versions.maxBy { it.updatedAt.orEmpty() } }
+                .mapValues { (_, versions) -> versions.maxBy { parseTimestamp(it.updatedAt) ?: 0L } }
 
         // Saves are portable across clients: the RomM web player stores its saves as
         // "<rom> [<timestamp>].srm", and they are valid SRAM images too. So every save of a rom
@@ -113,29 +114,16 @@ class RomMSaveSyncManager(
                 if (!isState) handledRoms.add(rom.id)
 
                 runCatching {
-                    if (isState) {
-                        handleLocalFile(
-                            client,
-                            localFile,
-                            remoteAssetsByKey[key],
-                            remoteAssetsByKey[key],
-                            remoteFileName,
-                            rom.id,
-                            emulator,
-                        )
-                    } else {
-                        // The newest save (any client) is the competitor; an upload always updates
-                        // the canonical asset, so saves created by other clients are left untouched.
-                        handleLocalFile(
-                            client,
-                            localFile,
-                            remoteSaveByRom[rom.id],
-                            remoteAssetsByKey[key],
-                            remoteFileName,
-                            rom.id,
-                            emulator,
-                        )
-                    }
+                    val competingRemote = if (isState) remoteAssetsByKey[key] else remoteSaveByRom[rom.id]
+                    syncAssetFile(
+                        client = client,
+                        localFile = localFile,
+                        remoteAsset = competingRemote,
+                        uploadAsset = remoteAssetsByKey[key],
+                        remoteFileName = remoteFileName,
+                        romId = rom.id,
+                        emulator = emulator,
+                    )
                 }.onFailure {
                     Timber.e(it, "RomM: failed to sync $localFile")
                 }
@@ -193,76 +181,6 @@ class RomMSaveSyncManager(
     ) = romId to fileName.lowercase(Locale.ROOT)
 
     /**
-     * @param remoteAsset the remote asset this local file competes with: the newest save of the rom
-     * for saves (created by any client), or the exact-name asset for states.
-     * @param uploadAsset the remote asset an upload updates: always the exact-name asset, so saves
-     * created by other clients are never overwritten (null means the upload creates a new one).
-     */
-    private suspend fun handleLocalFile(
-        client: RomMClient,
-        localFile: File,
-        remoteAsset: RomMAsset?,
-        uploadAsset: RomMAsset?,
-        remoteFileName: String,
-        romId: Int,
-        emulator: String?,
-    ) {
-        if (remoteAsset == null) {
-            Timber.i("RomM: uploading local-only file $localFile")
-            uploadAsset(client, localFile, remoteFileName, romId, emulator, uploadAsset?.id)
-            return
-        }
-
-        val remoteUpdatedAt = parseTimestamp(remoteAsset.updatedAt) ?: return
-        val localUpdatedAt = localFile.lastModified()
-
-        if (remoteUpdatedAt == localUpdatedAt) return
-
-        if (isSameContent(remoteAsset, localFile)) {
-            // Align the timestamps, so that the next sync doesn't need to compare the content again.
-            localFile.setLastModified(remoteUpdatedAt)
-            return
-        }
-
-        if (remoteUpdatedAt < localUpdatedAt) {
-            Timber.i("RomM: uploading updated file $localFile")
-            uploadAsset(client, localFile, remoteFileName, romId, emulator, uploadAsset?.id)
-        } else {
-            Timber.i("RomM: downloading updated file $localFile")
-            downloadAsset(client, remoteAsset, emulator != null, localFile)
-        }
-    }
-
-    private suspend fun downloadAsset(
-        client: RomMClient,
-        asset: RomMAsset,
-        isState: Boolean,
-        localFile: File,
-    ) {
-        client.downloadAsset(asset, isState, localFile)
-        parseTimestamp(asset.updatedAt)?.let { localFile.setLastModified(it) }
-    }
-
-    private suspend fun uploadAsset(
-        client: RomMClient,
-        localFile: File,
-        remoteFileName: String,
-        romId: Int,
-        emulator: String?,
-        existingAssetId: Int?,
-    ) {
-        val uploadedAsset =
-            if (emulator != null) {
-                client.uploadState(localFile, remoteFileName, romId, emulator, existingAssetId)
-            } else {
-                client.uploadSave(localFile, remoteFileName, romId, existingAssetId)
-            }
-
-        // Stamp the local file with the server timestamp, so that the next sync is a no-op.
-        parseTimestamp(uploadedAsset?.updatedAt)?.let { localFile.setLastModified(it) }
-    }
-
-    /**
      * Only the state assets which follow Omnidroid's own naming scheme are downloaded, since states
      * are not portable across cores. Assets created by other clients (e.g. the RomM web player
      * snapshots) are left untouched on the server. Saves go through the newest-save-wins rule in
@@ -293,16 +211,6 @@ class RomMSaveSyncManager(
         emulator: String?,
     ): String = if (emulator != null) "${rom.fsNameNoExt}.$emulator" else rom.fsNameNoExt
 
-    private fun isSameContent(
-        remoteAsset: RomMAsset,
-        localFile: File,
-    ): Boolean {
-        val remoteHash = remoteAsset.contentHash ?: return false
-        return runCatching { localFile.calculateMd5() }
-            .getOrNull()
-            .equals(remoteHash, ignoreCase = true)
-    }
-
     companion object {
         // Mirrors the naming scheme of SavesManager (<game>.srm) and StatesManager (<game.ext>.state/.slotN).
         // State metadata (states version, disk index) is required to load a state, so it's synced as well.
@@ -321,6 +229,102 @@ class RomMSaveSyncManager(
             val regex = if (isState) STATE_SUFFIX_REGEX else SAVE_SUFFIX_REGEX
             val match = regex.find(fileName) ?: return null
             return fileName.substring(0, match.range.first) to match.value
+        }
+
+        /**
+         * Syncs one local file with its remote counterpart: the newer one wins, and equal content is
+         * detected by hash so that timestamps get aligned without any transfer. Shared by the full
+         * save sync and the per-game session sync.
+         *
+         * @param remoteAsset the remote asset this local file competes with: the newest save of the rom
+         * for saves (created by any client), or the exact-name asset for states.
+         * @param uploadAsset the remote asset an upload updates: always the exact-name asset, so saves
+         * created by other clients are never overwritten (null means the upload creates a new one).
+         */
+        internal suspend fun syncAssetFile(
+            client: RomMClient,
+            localFile: File,
+            remoteAsset: RomMAsset?,
+            uploadAsset: RomMAsset?,
+            remoteFileName: String,
+            romId: Int,
+            emulator: String?,
+        ) {
+            val localExists = localFile.isFile && localFile.length() > 0L
+
+            if (remoteAsset == null) {
+                if (localExists) {
+                    Timber.i("RomM: uploading local-only file $localFile")
+                    uploadAsset(client, localFile, remoteFileName, romId, emulator, uploadAsset?.id)
+                }
+                return
+            }
+
+            val remoteUpdatedAt = parseTimestamp(remoteAsset.updatedAt) ?: return
+
+            if (!localExists) {
+                if (remoteAsset.fileSizeBytes != 0L) {
+                    Timber.i("RomM: downloading remote-only file ${remoteAsset.fileName}")
+                    downloadAsset(client, remoteAsset, emulator != null, localFile)
+                }
+                return
+            }
+
+            val localUpdatedAt = localFile.lastModified()
+            if (remoteUpdatedAt == localUpdatedAt) return
+
+            if (isSameContent(remoteAsset, localFile)) {
+                // Align the timestamps, so that the next sync doesn't need to compare the content again.
+                localFile.setLastModified(remoteUpdatedAt)
+                return
+            }
+
+            if (remoteUpdatedAt < localUpdatedAt) {
+                Timber.i("RomM: uploading updated file $localFile")
+                uploadAsset(client, localFile, remoteFileName, romId, emulator, uploadAsset?.id)
+            } else if (remoteAsset.fileSizeBytes != 0L) {
+                Timber.i("RomM: downloading updated file $localFile")
+                downloadAsset(client, remoteAsset, emulator != null, localFile)
+            }
+        }
+
+        internal suspend fun downloadAsset(
+            client: RomMClient,
+            asset: RomMAsset,
+            isState: Boolean,
+            localFile: File,
+        ) {
+            client.downloadAsset(asset, isState, localFile)
+            parseTimestamp(asset.updatedAt)?.let { localFile.setLastModified(it) }
+        }
+
+        private suspend fun uploadAsset(
+            client: RomMClient,
+            localFile: File,
+            remoteFileName: String,
+            romId: Int,
+            emulator: String?,
+            existingAssetId: Int?,
+        ) {
+            val uploadedAsset =
+                if (emulator != null) {
+                    client.uploadState(localFile, remoteFileName, romId, emulator, existingAssetId)
+                } else {
+                    client.uploadSave(localFile, remoteFileName, romId, existingAssetId)
+                }
+
+            // Stamp the local file with the server timestamp, so that the next sync is a no-op.
+            parseTimestamp(uploadedAsset?.updatedAt)?.let { localFile.setLastModified(it) }
+        }
+
+        private fun isSameContent(
+            remoteAsset: RomMAsset,
+            localFile: File,
+        ): Boolean {
+            val remoteHash = remoteAsset.contentHash ?: return false
+            return runCatching { localFile.calculateMd5() }
+                .getOrNull()
+                .equals(remoteHash, ignoreCase = true)
         }
 
         /**

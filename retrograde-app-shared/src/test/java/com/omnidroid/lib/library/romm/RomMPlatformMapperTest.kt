@@ -49,5 +49,7 @@ class RomMPlatformMapperTest {
         assertEquals(SystemID.DREAMCAST, RomMPlatformMapper.mapToSystem("dc"))
         assertEquals(SystemID.SATURN, RomMPlatformMapper.mapToSystem("saturn"))
         assertEquals(SystemID.PS2, RomMPlatformMapper.mapToSystem("ps2"))
+        assertEquals(SystemID.PC_ENGINE_CD, RomMPlatformMapper.mapToSystem("pcengine-cd"))
+        assertEquals(SystemID.WII, RomMPlatformMapper.mapToSystem("WII"))
     }
 }

@@ -42,7 +42,7 @@ class RomMLibrarySyncer(
             client.getAllRoms(withExtra = true)
                 .mapNotNull { rom ->
                     RomMPlatformMapper.mapToSystem(rom.platformSlug, rom.platformFsSlug)
-                        ?.takeIf { it in enabledSystemIds }
+                        ?.takeIf { enabledSystemIds.isEmpty() || it in enabledSystemIds }
                         ?.let { rom to it }
                 }
 
@@ -127,16 +127,20 @@ class RomMLibrarySyncer(
             val existing = existingRemoteGames[rom.id]
             if (existing == null) {
                 toInsert.add(game)
-            } else {
-                // Preserve the data the user attached to the remote entry while it was not local.
+            } else if (
+                existing.fileName != game.fileName ||
+                existing.title != game.title ||
+                existing.systemId != game.systemId ||
+                existing.coverFrontUrl != game.coverFrontUrl
+            ) {
+                // Preserve user data and any other columns attached to the remote entry.
                 toUpdate.add(
-                    game.copy(
-                        id = existing.id,
-                        lastPlayedAt = existing.lastPlayedAt,
-                        isFavorite = existing.isFavorite,
-                        customName = existing.customName,
-                        customCoverPath = existing.customCoverPath,
-                        customCoverOrigin = existing.customCoverOrigin,
+                    existing.copy(
+                        fileName = game.fileName,
+                        title = game.title,
+                        systemId = game.systemId,
+                        coverFrontUrl = game.coverFrontUrl,
+                        lastIndexedAt = now,
                     ),
                 )
             }
@@ -150,9 +154,11 @@ class RomMLibrarySyncer(
                 .filterKeys { it !in romIds || it in locallyAvailableRomIds }
                 .values.toList()
 
-        gameDao.insert(toInsert)
-        gameDao.update(toUpdate)
-        gameDao.delete(toDelete)
+        retrogradeDatabase.withTransaction {
+            gameDao.insert(toInsert)
+            gameDao.update(toUpdate)
+            gameDao.delete(toDelete)
+        }
     }
 
     /**

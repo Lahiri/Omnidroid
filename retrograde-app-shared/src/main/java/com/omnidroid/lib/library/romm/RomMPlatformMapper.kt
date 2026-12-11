@@ -1,6 +1,7 @@
 package com.omnidroid.lib.library.romm
 
 import com.omnidroid.lib.library.SystemID
+import java.util.Locale
 
 /**
  * Maps RomM platforms to Omnidroid systems. RomM identifies a platform with a slug (e.g. "ngp") and
@@ -17,7 +18,7 @@ object RomMPlatformMapper {
                 system: SystemID,
                 vararg slugs: String,
             ) {
-                slugs.forEach { put(it.lowercase(), system) }
+                slugs.forEach { put(it.lowercase(Locale.ROOT), system) }
             }
 
             system(SystemID.NES, "nes", "famicom", "nintendo-entertainment-system")
@@ -50,6 +51,7 @@ object RomMPlatformMapper {
                 SystemID.PC_ENGINE_CD,
                 "pce-cd",
                 "pc-engine-cd",
+                "pcengine-cd",
                 "pcenginecd",
                 "pcecd",
                 "tgcd",
@@ -78,6 +80,6 @@ object RomMPlatformMapper {
 
     fun mapToSystem(vararg slugs: String?): SystemID? =
         slugs.firstNotNullOfOrNull { slug ->
-            slug?.let { SLUGS_TO_SYSTEM[it.lowercase()] }
+            slug?.let { SLUGS_TO_SYSTEM[it.lowercase(Locale.ROOT)] }
         }
 }

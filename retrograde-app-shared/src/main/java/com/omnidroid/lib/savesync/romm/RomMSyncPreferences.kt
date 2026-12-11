@@ -32,7 +32,7 @@ class RomMSyncPreferences(private val context: Context) {
         preferences.edit().putBoolean(key(R.string.pref_key_romm_library_sync_enable), enabled).apply()
     }
 
-    /** The Lemuroid system dbnames the user selected; empty means all supported platforms. */
+    /** The Omnidroid system dbnames the user selected; empty means all supported platforms. */
     fun librarySyncSystems(): Set<String> =
         preferences.getStringSet(key(R.string.pref_key_romm_library_sync_systems), emptySet()) ?: emptySet()
 

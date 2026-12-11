@@ -82,4 +82,12 @@ class RomMSaveSyncManagerTest {
 
         assertEquals(dated, newestSaveByRom(listOf(noTimestamp, dated))[3])
     }
+
+    @Test
+    fun normalizeServerUrlHandlesBlankSchemesAndTrailingSlashes() {
+        assertEquals("", RomMConfig.normalizeServerUrl(""))
+        assertEquals("", RomMConfig.normalizeServerUrl("   "))
+        assertEquals("https://romm.example.com/", RomMConfig.normalizeServerUrl("romm.example.com"))
+        assertEquals("http://192.168.1.5:8080/", RomMConfig.normalizeServerUrl("http://192.168.1.5:8080///"))
+    }
 }

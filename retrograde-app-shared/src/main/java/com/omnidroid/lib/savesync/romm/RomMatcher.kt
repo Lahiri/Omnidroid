@@ -24,13 +24,13 @@ class RomMatcher(
     private val romsByFileNameNoExt = remoteRoms.associateBy { it.fsNameNoExt.lowercase(Locale.ROOT) }
     private val romsByHash =
         remoteRoms
-            .flatMap { rom -> listOfNotNull(rom.sha1Hash, rom.md5Hash, rom.crcHash).map { it.lowercase() to rom } }
+            .flatMap { rom -> listOfNotNull(rom.sha1Hash, rom.md5Hash, rom.crcHash).map { it.lowercase(Locale.ROOT) to rom } }
             .toMap()
     private val romsByFileHash =
         remoteRoms
             .flatMap { rom ->
                 rom.files.flatMap { file ->
-                    listOfNotNull(file.sha1Hash, file.md5Hash, file.crcHash).map { it.lowercase() to rom }
+                    listOfNotNull(file.sha1Hash, file.md5Hash, file.crcHash).map { it.lowercase(Locale.ROOT) to rom }
                 }
             }
             .toMap()

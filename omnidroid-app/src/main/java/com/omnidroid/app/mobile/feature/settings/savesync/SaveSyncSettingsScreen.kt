@@ -27,6 +27,7 @@ import com.omnidroid.R
 import com.omnidroid.app.mobile.shared.compose.dialog.DialogActionRole
 import com.omnidroid.app.mobile.shared.compose.dialog.OmnidroidDialog
 import com.omnidroid.app.mobile.shared.compose.dialog.OmnidroidDialogButton
+import com.omnidroid.app.shared.romm.RomMLibrarySyncWork
 import com.omnidroid.app.shared.savesync.SaveBackupManager
 import com.omnidroid.app.shared.savesync.SaveBackupWork
 import com.omnidroid.app.shared.savesync.SaveSyncWork
@@ -65,6 +66,10 @@ fun SaveSyncSettingsScreen(
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
+    val rommAuthLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            viewModel.refresh()
+        }
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
             uri?.let { SaveBackupWork.enqueueExport(context, it) }
@@ -94,7 +99,7 @@ fun SaveSyncSettingsScreen(
                 },
                 subtitle = { Text(stringResource(R.string.romm_configure_help)) },
                 enabled = !isSyncInProgress,
-                onClick = { context.startActivity(Intent(context, ActivateRomMActivity::class.java)) },
+                onClick = { rommAuthLauncher.launch(Intent(context, ActivateRomMActivity::class.java)) },
             )
             OmnidroidSettingsSwitch(
                 state =
@@ -133,7 +138,7 @@ fun SaveSyncSettingsScreen(
                 titleRes = R.string.settings_romm_library_sync_refresh,
                 subtitle = { Text(text = stringResource(id = R.string.settings_romm_library_sync_refresh_description, saveSyncState.rommLibrarySyncInfo.ifBlank { stringResource(R.string.romm_library_sync_never_synced) })) },
                 enabled = saveSyncState.rommConfigured && !isSyncInProgress,
-                onClick = { com.omnidroid.app.shared.romm.RomMLibrarySyncWork.enqueueManualWork(context) },
+                onClick = { RomMLibrarySyncWork.enqueueManualWork(context) },
             )
         }
         SettingsHorizontalDivider()

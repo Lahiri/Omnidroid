@@ -14,6 +14,7 @@ import com.omnidroid.lib.savesync.ConflictResolution
 import com.omnidroid.lib.savesync.SaveConflict
 import com.omnidroid.lib.savesync.SaveSyncManager
 import com.omnidroid.lib.savesync.romm.RomMConfig
+import com.omnidroid.lib.savesync.romm.RomMSyncPreferences
 import com.omnidroid.lib.storage.DirectoriesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,10 +122,21 @@ class SaveSyncSettingsViewModel(
                     }
                 }
             }
+        val lastSyncInfo =
+            if (RomMSyncPreferences(getContext()).isSaveSyncBackend(romMConfig)) {
+                val timestamp = romMConfig.getLastSyncTimestamp()
+                if (timestamp > 0) {
+                    SimpleDateFormat.getDateTimeInstance().format(timestamp)
+                } else {
+                    "-"
+                }
+            } else {
+                saveSyncManager.getLastSyncInfo()
+            }
         State(
             isConfigured = saveSyncManager.isConfigured() || rommConfigured,
             savesSpace = saveSyncManager.computeSavesSpace(),
-            lastSyncInfo = saveSyncManager.getLastSyncInfo(),
+            lastSyncInfo = lastSyncInfo,
             coreNames = CoreID.values().map { it.coreName },
             coreVisibleNames = CoreID.values().map { saveSyncManager.getDisplayNameForCore(getContext(), it) },
             providers = saveSyncManager.getProviders(),

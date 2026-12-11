@@ -316,11 +316,13 @@
 
         <activity
             android:name="com.omnidroid.app.shared.game.RomMRomDownloadActivity"
+            android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout"
             android:theme="@style/OmnidroidMaterialTheme" />
 
         <activity
             android:name="com.omnidroid.app.mobile.feature.settings.savesync.ActivateRomMActivity"
+            android:exported="false"
             android:theme="@style/OmnidroidMaterialTheme" />
 
         <activity

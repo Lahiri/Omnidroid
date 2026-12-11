@@ -18,6 +18,9 @@ import com.omnidroid.app.shared.covers.CoverUtils
 import com.omnidroid.lib.library.db.entity.Game
 import com.omnidroid.lib.library.romm.RomMUris
 
+internal val RemoteGameDesaturationFilter: ColorFilter =
+    ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
 @Composable
 fun OmnidroidGameImage(
     modifier: Modifier = Modifier,
@@ -42,13 +45,7 @@ fun OmnidroidGameImage(
     // Remote RomM games are desaturated (fallback included), to distinguish them from the
     // locally available ones.
     val desaturationFilter =
-        remember(game.id) {
-            if (RomMUris.isRemoteUri(game.fileUri)) {
-                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-            } else {
-                null
-            }
-        }
+        if (RomMUris.isRemoteUri(game.fileUri)) RemoteGameDesaturationFilter else null
     val request =
         remember(game.id, game.coverFrontUrl, game.customCoverPath, decodePx) {
             CoverUtils.coverRequest(
