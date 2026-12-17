@@ -208,6 +208,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             SecondaryDisplayGame(
                 game.title,
                 systemCoreConfig.coreID,
+                system.aspectRatio,
                 viewModel,
                 playbackLifecycle.lifecycle,
                 displays::reportGameMetrics,
@@ -863,7 +864,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     }
 
     override fun onDestroy() {
-        secondaryDisplayGame?.configure(null, false)
+        secondaryDisplayGame?.configure(null, false, false)
         secondaryDisplayGame?.updateDesktopMode(false)
 
         if (GameService.activeGameActivity == this) {

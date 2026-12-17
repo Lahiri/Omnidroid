@@ -83,6 +83,15 @@ class SecondaryDisplaysTest {
             assertTrue(metrics.performClick())
             assertEquals(1, toggles)
 
+            content.render(SecondaryDisplayState(controls = false))
+            val nonTouchControls = arrayListOf<View>()
+            content.findViewsWithText(
+                nonTouchControls,
+                app.getString(R.string.displays_metrics),
+                View.FIND_VIEWS_WITH_TEXT,
+            )
+            assertTrue(nonTouchControls.isEmpty())
+
             content.render(SecondaryDisplayState(SecondaryDisplayMode.CONSOLE, consoleAspect = 4f / 3f))
             assertTrue(content.getChildAt(0) is SurfaceView)
             assertTrue(findControl(R.string.displays_metrics, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION).performClick())

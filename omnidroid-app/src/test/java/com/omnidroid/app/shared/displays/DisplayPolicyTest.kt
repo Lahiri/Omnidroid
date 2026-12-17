@@ -51,6 +51,7 @@ class DisplayPolicyTest {
         presentation = presentation,
         privateDisplay = false,
         activityAllowed = activity,
+        touchscreen = false,
     )
 
     private fun evaluate(
@@ -111,5 +112,14 @@ class DisplayPolicyTest {
         assertEquals(DisplayStatus.READY, evaluate(sleeping.copy(awake = true))?.status)
         assertNull(evaluate(sleeping.copy(awake = true), hosts = setOf(1)))
         assertEquals(DisplayStatus.READY, evaluate(display(2), hosts = setOf(1))?.status)
+    }
+
+    @Test fun consoleOutputPrefersANonTouchDisplay() {
+        val touch = checkNotNull(evaluate(display(1).copy(touchscreen = true), showing = true))
+        val television = checkNotNull(evaluate(display(2), showing = true))
+
+        assertEquals(2, DisplayPolicy.selectConsole(listOf(touch, television))?.facts?.id)
+        assertEquals(1, DisplayPolicy.selectConsole(listOf(touch))?.facts?.id)
+        assertNull(DisplayPolicy.selectConsole(listOf(touch.copy(status = DisplayStatus.READY))))
     }
 }

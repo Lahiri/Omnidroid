@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,7 @@ class DisplayRepository(context: Context, private val onChanged: (List<DisplayFa
         context.packageManager.hasSystemFeature(
             PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS,
         )
+    private val inputManager = context.getSystemService(InputManager::class.java)
 
     fun start() {
         manager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
@@ -46,6 +48,14 @@ class DisplayRepository(context: Context, private val onChanged: (List<DisplayFa
                 if (!display.isValid) return@mapNotNull null
                 try {
                     val metrics = DisplayMetrics().also(display::getRealMetrics)
+                    val touchscreen =
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            inputManager.inputDeviceIds.any { id ->
+                                inputManager.getInputDevice(id)?.let { device ->
+                                    device.associatedDisplayId == display.displayId &&
+                                        device.sources and android.view.InputDevice.SOURCE_TOUCHSCREEN != 0
+                                } == true
+                            }
                     val privateDisplay = display.flags and Display.FLAG_PRIVATE != 0
                     val activityAllowed =
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -67,6 +77,7 @@ class DisplayRepository(context: Context, private val onChanged: (List<DisplayFa
                         presentation = display.flags and Display.FLAG_PRESENTATION != 0,
                         privateDisplay = privateDisplay,
                         activityAllowed = activityAllowed,
+                        touchscreen = touchscreen,
                     )
                 } catch (error: RuntimeException) {
                     // Hot-unplug can race any metadata query, including an added/removed callback.

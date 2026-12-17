@@ -54,7 +54,11 @@ class DisplayClient(private val application: Application) :
                     DisplayProtocol.GAME_OUTPUT -> {
                         val surface = DisplayProtocol.surface(message.data)
                         val target = game?.takeIf { it.id == message.data.getString(DisplayProtocol.GAME_SESSION) }
-                        target?.configure(surface, message.data.getBoolean(DisplayProtocol.METRICS))
+                        target?.configure(
+                            surface,
+                            message.data.getBoolean(DisplayProtocol.METRICS),
+                            message.data.getBoolean(DisplayProtocol.TOUCHSCREEN),
+                        )
                             ?: surface?.release()
                     }
                     DisplayProtocol.OUTPUT_TOUCH -> {
@@ -96,7 +100,7 @@ class DisplayClient(private val application: Application) :
             override fun onServiceDisconnected(name: ComponentName) {
                 if (!bound) return
                 remote = null
-                game?.configure(null, false)
+                game?.configure(null, false, false)
                 mutableState.value = mutableState.value.copy(connected = false, entries = emptyList())
             }
 
@@ -225,7 +229,7 @@ class DisplayClient(private val application: Application) :
         if (bound) runCatching { application.unbindService(connection) }
         bound = false
         remote = null
-        game?.configure(null, false)
+        game?.configure(null, false, false)
         game = null
         pending.clear()
         checkingActivities.clear()
@@ -236,7 +240,7 @@ class DisplayClient(private val application: Application) :
     internal fun updateHost() {
         val currentGame = visible.filterIsInstance<BaseGameActivity>().lastOrNull()?.secondaryDisplayGame
         if (game !== currentGame) {
-            game?.configure(null, false)
+            game?.configure(null, false, false)
             game = currentGame
         }
         if (remote == null) return
@@ -248,6 +252,7 @@ class DisplayClient(private val application: Application) :
                 putString(DisplayProtocol.GAME_SESSION, currentGame?.id)
                 putString(DisplayProtocol.GAME_TITLE, currentGame?.title)
                 putFloat(DisplayProtocol.CONSOLE_ASPECT, currentGame?.consoleAspect ?: 0f)
+                putFloat(DisplayProtocol.FRAME_ASPECT, currentGame?.frameAspect ?: 0f)
             },
         )
     }

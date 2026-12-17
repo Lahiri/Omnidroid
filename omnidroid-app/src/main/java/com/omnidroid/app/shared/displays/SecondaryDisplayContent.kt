@@ -35,6 +35,7 @@ internal data class SecondaryDisplayState(
     val consoleAspect: Float = 0f,
     val gameTitle: String? = null,
     val metrics: DoubleArray? = null,
+    val controls: Boolean = true,
 )
 
 internal class SecondaryDisplayContent(
@@ -45,6 +46,7 @@ internal class SecondaryDisplayContent(
 ) : FrameLayout(context) {
     private var mode: SecondaryDisplayMode? = null
     private var consoleAspect = 0f
+    private var controls = true
     private var console: SurfaceView? = null
     private var metrics: SecondaryMetricsView? = null
     private var chooserPanel: View? = null
@@ -52,10 +54,11 @@ internal class SecondaryDisplayContent(
     private var surface: Surface? = null
 
     fun render(state: SecondaryDisplayState) {
-        if (mode != state.mode || consoleAspect != state.consoleAspect) {
+        if (mode != state.mode || consoleAspect != state.consoleAspect || controls != state.controls) {
             cancelTouch()
             mode = state.mode
             consoleAspect = state.consoleAspect
+            controls = state.controls
             removeAllViews()
             chooserPanel = null
             console = null
@@ -79,10 +82,12 @@ internal class SecondaryDisplayContent(
                         } else {
                             R.string.displays_return_to_modes
                         }
-                    addToggle(
-                        if (consoleAspect > 0f) R.drawable.ic_secondary_console else R.drawable.ic_secondary_back,
-                        returnLabel,
-                    )
+                    if (state.controls) {
+                        addToggle(
+                            if (consoleAspect > 0f) R.drawable.ic_secondary_console else R.drawable.ic_secondary_back,
+                            returnLabel,
+                        )
+                    }
                 }
                 SecondaryDisplayMode.CONSOLE -> showConsole()
             }
@@ -131,7 +136,9 @@ internal class SecondaryDisplayContent(
                     },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(4) },
                 )
-                addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(24) })
+                if (controls) {
+                    addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(24) })
+                }
             }
         val center =
             FrameLayout(context).apply {
@@ -219,7 +226,7 @@ internal class SecondaryDisplayContent(
                 view.setOnTouchListener { _, event -> dispatchConsoleTouch(view, event) }
                 addView(view, LayoutParams(1, 1, Gravity.CENTER))
             }
-        addToggle(R.drawable.ic_menu_settings, R.string.displays_metrics)
+        if (controls) addToggle(R.drawable.ic_menu_settings, R.string.displays_metrics)
     }
 
     private fun addToggle(

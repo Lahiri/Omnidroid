@@ -11,7 +11,7 @@
         <item name="android:windowNoTitle">true</item>
     </style>
     <string name="displays_title">Displays</string>
-    <string name="displays_description">Show metrics or the console’s touch screen on supported extra displays.</string>
+    <string name="displays_description">Play games on a compatible TV or use a touchscreen as a console’s second screen.</string>
     <string name="displays_automatic">Show automatically</string>
     <string name="displays_connecting">Checking displays…</string>
     <string name="displays_none">No independent extra display is available. Some TV connections support screen mirroring only.</string>

@@ -15,6 +15,7 @@ data class DisplayFacts(
     val presentation: Boolean,
     val privateDisplay: Boolean,
     val activityAllowed: Boolean,
+    val touchscreen: Boolean,
 )
 
 enum class DisplayOutput { PRESENTATION, ACTIVITY }
@@ -76,4 +77,11 @@ object DisplayPolicy {
             }
         return DisplayEntry(facts, status, output)
     }
+
+    fun selectConsole(entries: List<DisplayEntry>): DisplayEntry? =
+        entries
+            .asSequence()
+            .filter { it.status == DisplayStatus.SHOWING }
+            .sortedWith(compareBy<DisplayEntry> { it.facts.touchscreen }.thenBy { it.facts.id })
+            .firstOrNull()
 }

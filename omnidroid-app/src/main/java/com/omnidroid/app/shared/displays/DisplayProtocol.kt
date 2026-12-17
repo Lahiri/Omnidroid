@@ -33,6 +33,8 @@ internal object DisplayProtocol {
     const val GAME_SESSION = "gameSession"
     const val GAME_TITLE = "gameTitle"
     const val CONSOLE_ASPECT = "consoleAspect"
+    const val FRAME_ASPECT = "frameAspect"
+    const val TOUCHSCREEN = "touchscreen"
     const val METRICS = "metrics"
     const val ACTION = "action"
     const val X = "x"
@@ -44,6 +46,7 @@ internal object DisplayProtocol {
             putFloat(CONSOLE_ASPECT, state.consoleAspect)
             putString(GAME_TITLE, state.gameTitle)
             putDoubleArray(METRICS, state.metrics)
+            putBoolean("controls", state.controls)
         }
 
     fun decodeContent(data: Bundle) =
@@ -52,6 +55,7 @@ internal object DisplayProtocol {
             data.getFloat(CONSOLE_ASPECT),
             data.getString(GAME_TITLE),
             data.getDoubleArray(METRICS),
+            data.getBoolean("controls", true),
         )
 
     @Suppress("DEPRECATION")
@@ -77,6 +81,7 @@ internal object DisplayProtocol {
                             putBoolean("presentation", facts.presentation)
                             putBoolean("private", facts.privateDisplay)
                             putBoolean("activity", facts.activityAllowed)
+                            putBoolean(TOUCHSCREEN, facts.touchscreen)
                             putString("status", entry.status.name)
                             putString("output", entry.output?.name)
                         }
@@ -98,6 +103,7 @@ internal object DisplayProtocol {
                             item.getInt("width"), item.getInt("height"), item.getInt("density"),
                             item.getInt("rotation"), item.getInt("flags"), item.getBoolean("awake"),
                             item.getBoolean("presentation"), item.getBoolean("private"), item.getBoolean("activity"),
+                            item.getBoolean(TOUCHSCREEN),
                         ),
                         DisplayStatus.valueOf(checkNotNull(item.getString("status"))),
                         item.getString("output")?.let(DisplayOutput::valueOf),

@@ -26,6 +26,7 @@ import java.util.UUID
 internal class SecondaryDisplayGame(
     val title: String,
     core: CoreID,
+    private val gameAspect: Float,
     private val viewModel: BaseGameScreenViewModel,
     private val lifecycle: Lifecycle,
     private val publishMetrics: (String, DoubleArray?) -> Unit,
@@ -34,7 +35,9 @@ internal class SecondaryDisplayGame(
     private val layout = ConsoleScreenLayout.forCore(core)
     private var desktopMode = false
     val consoleAspect: Float
-        get() = if (!desktopMode) layout?.screenAspect ?: 0f else 0f
+        get() = if (!desktopMode) layout?.screenAspect ?: gameAspect else 0f
+    val frameAspect: Float
+        get() = if (!desktopMode) layout?.frameAspect ?: gameAspect else 0f
 
     private val handler = Handler(Looper.getMainLooper())
     private var split: ConsoleSplit? = null
@@ -66,20 +69,21 @@ internal class SecondaryDisplayGame(
         if (layout == null || desktopMode == enabled) return false
         desktopMode = enabled
         viewModel.setDesktopConsoleMode(enabled)
-        if (enabled) configure(null, metricsRequested)
+        if (enabled) configure(null, metricsRequested, false)
         return true
     }
 
     fun configure(
         surface: Surface?,
         metrics: Boolean,
+        touchscreen: Boolean,
     ) {
         split?.stop()
         split = null
         stylusDown = false
         val consoleLayout = layout
-        if (surface != null && consoleLayout != null && !desktopMode) {
-            split = ConsoleSplit(surface, consoleLayout).also { it.start() }
+        if (surface != null && !desktopMode) {
+            split = ConsoleSplit(surface, consoleLayout?.takeIf { touchscreen }).also { it.start() }
         } else {
             surface?.release()
             viewModel.setSecondaryConsoleLayout(null)
@@ -113,7 +117,7 @@ internal class SecondaryDisplayGame(
     /** Hands the second display's Surface to whichever game view is current, following view recreation. */
     private inner class ConsoleSplit(
         private val destination: Surface,
-        private val layout: ConsoleScreenLayout,
+        private val layout: ConsoleScreenLayout?,
     ) {
         var view: IRetroGameView? = null
             private set
@@ -137,7 +141,9 @@ internal class SecondaryDisplayGame(
             if (current !== view) {
                 detach()
                 if (current != null) {
-                    if (current.setDualScreenOutputs(layout.mainRegion.toRect(), destination, layout.touchRegion.toRect())) {
+                    val primaryCrop = layout?.mainRegion?.toRect() ?: FULL_FRAME
+                    val secondaryCrop = layout?.touchRegion?.toRect() ?: FULL_FRAME
+                    if (current.setDualScreenOutputs(primaryCrop, destination, secondaryCrop)) {
                         view = current
                         viewModel.setSecondaryConsoleLayout(layout)
                     } else {

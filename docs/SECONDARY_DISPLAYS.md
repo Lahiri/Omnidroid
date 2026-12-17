@@ -1,6 +1,6 @@
 # Secondary displays
 
-The first version shows the Omnidroid icon and a welcome message on each supported extra display. It does not move games or split emulated screens. The application stays wherever Android or the launcher placed it.
+Supported extra displays show an Omnidroid welcome screen while the app is open and become game outputs when a game starts. The primary activity stays wherever Android or the launcher placed it, so the tablet remains available for the app UI, touch controls, and Bluetooth/controller input.
 
 ## Ownership and discovery
 
@@ -26,6 +26,7 @@ The Displays dialog remains ready on a single-screen device, and changing its au
 - When a presentation cannot be used, consider a non-exported helper activity only on Android 10 or newer with secondary-activity support and a positive launch-permission check. Older systems retain presentation support.
 - Launch helper activities from a foreground activity, in a separate task, with a display-specific launch option. Validate the actual display on arrival. A session token rejects stale acknowledgments; a timeout handles missing acknowledgments. Close the helper if it takes focus or interrupts the original activity. Report unavailable instead of automatically looping.
 - Preserve the private-display flag as metadata, but let Android enforce ownership and access. An app-owned private display can support a presentation; an inaccessible display cannot. Guard actual window creation and never bypass platform restrictions.
+- Detect touchscreens from input devices associated with each display. Prefer a non-touch display for game output, and do not show touch-only mode controls there.
 - Keep sleeping displays in the inventory but dismiss their output. Recreate output after wake or a meaningful metadata change.
 - Mark output active only after the presentation has shown or the helper has acknowledged layout.
 - Share the same native placeholder view between both output paths. Native views avoid dependence on a background activity's Compose lifecycle. Use the output's own context and resources.
@@ -42,6 +43,8 @@ For Nintendo DS, 3DS and Wii U, the second display can show the touch screen. Th
 - While split, the main display reports the main screen's aspect ratio, takes no stylus input, and uses the single-screen pad layout.
 
 `SecondaryDisplayGame.ConsoleSplit` hands the surface to the current game view and follows view recreation. Switching the second display to Metrics, or entering desktop mode, removes the split and restores the user's own screen layout.
+
+Other games send the complete rendered frame to the external non-touch display while keeping the host activity and its controls on the tablet. On a touchscreen extra display, DS, 3DS, and Wii U retain the dedicated touch-screen split and touch forwarding.
 
 ## UI and connection limits
 

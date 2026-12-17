@@ -51,6 +51,7 @@ class DisplaySessionService : Service() {
         var gameId: String? = null
         var gameTitle: String? = null
         var consoleAspect = 0f
+        var frameAspect = 0f
     }
 
     private data class GameOutput(
@@ -58,6 +59,7 @@ class DisplaySessionService : Service() {
         val session: String,
         val surface: Surface?,
         val metrics: Boolean,
+        val touchscreen: Boolean,
     )
 
     private data class ActivityOutput(
@@ -114,6 +116,7 @@ class DisplaySessionService : Service() {
                 host.gameId = data.getString(DisplayProtocol.GAME_SESSION)
                 host.gameTitle = data.getString(DisplayProtocol.GAME_TITLE)
                 host.consoleAspect = data.getFloat(DisplayProtocol.CONSOLE_ASPECT)
+                host.frameAspect = data.getFloat(DisplayProtocol.FRAME_ASPECT)
                 if (host.foreground) host.sequence = ++sequence
                 scheduleReconcile()
             }
@@ -303,12 +306,7 @@ class DisplaySessionService : Service() {
     private fun publish() {
         val entries = entries()
         val game = hosts.values.filter { it.gameId != null }.maxByOrNull { it.sequence }
-        val target =
-            if ((game?.consoleAspect ?: 0f) > 0f) {
-                entries.firstOrNull { it.status == DisplayStatus.SHOWING }
-            } else {
-                null
-            }
+        val target = if ((game?.consoleAspect ?: 0f) > 0f) DisplayPolicy.selectConsole(entries) else null
         if (activeGameId != game?.gameId) {
             consoleMetrics = false
             gameMetrics = null
@@ -333,9 +331,14 @@ class DisplaySessionService : Service() {
             }
         return SecondaryDisplayState(
             mode,
-            if (isConsole) game?.consoleAspect ?: 0f else 0f,
+            if (isConsole) {
+                if (factsFor(id)?.touchscreen == true) game?.consoleAspect ?: 0f else game?.frameAspect ?: 0f
+            } else {
+                0f
+            },
             game?.gameTitle,
             gameMetrics,
+            factsFor(id)?.touchscreen == true,
         )
     }
 
@@ -405,7 +408,15 @@ class DisplaySessionService : Service() {
         val surface = if (consoleMetrics) null else consoleSurfaces[consoleId]
         val next =
             activeGameId?.let { session ->
-                host?.let { GameOutput(it.endpoint, session, surface, needsMetrics) }
+                host?.let {
+                    GameOutput(
+                        it.endpoint,
+                        session,
+                        surface,
+                        needsMetrics,
+                        factsFor(consoleId)?.touchscreen == true,
+                    )
+                }
             }
         if (gameOutput == next) return
         val previous = gameOutput
@@ -419,6 +430,7 @@ class DisplaySessionService : Service() {
                     putString(DisplayProtocol.GAME_SESSION, next.session)
                     putParcelable(DisplayProtocol.SURFACE, next.surface)
                     putBoolean(DisplayProtocol.METRICS, next.metrics)
+                    putBoolean(DisplayProtocol.TOUCHSCREEN, next.touchscreen)
                 },
             )
         }
@@ -432,6 +444,8 @@ class DisplaySessionService : Service() {
             Bundle().apply { putString(DisplayProtocol.GAME_SESSION, output.session) },
         )
     }
+
+    private fun factsFor(id: Int?) = facts.firstOrNull { it.id == id }
 
     private fun send(
         endpoint: Messenger,
